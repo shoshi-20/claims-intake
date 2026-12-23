@@ -85,6 +85,24 @@ describe('POST /auth/register', () => {
     expect(pool.query).not.toHaveBeenCalled();
   });
 
+  // bcrypt ignores everything after 72 bytes, so a longer password would silently lose its tail.
+  it('register accepts a 72-byte password and rejects 73 bytes, counting bytes rather than characters', async () => {
+    fakeCustomersTable();
+    const register = (email, password) => request(app).post('/auth/register').send({email, password});
+
+    const ascii72 = await register('a72@x.com', 'a'.repeat(72));
+    const ascii73 = await register('a73@x.com', 'a'.repeat(73));
+    const hebrew36 = await register('h36@x.com', 'א'.repeat(36)); // 72 bytes in UTF-8
+    const hebrew37 = await register('h37@x.com', 'א'.repeat(37)); // 37 characters, 74 bytes
+
+    expect(ascii72.status).toBe(201);
+    expect(hebrew36.status).toBe(201);
+    expect(ascii73.status).toBe(400);
+    expect(ascii73.body.error).toMatch(/72 bytes/);
+    expect(hebrew37.status).toBe(400);
+    expect(pool.query).toHaveBeenCalledTimes(2);
+  });
+
   it('register lower-cases and trims the email', async () => {
     fakeCustomersTable();
 
@@ -186,6 +204,19 @@ describe('POST /auth/login', () => {
     const res = await request(app).post('/auth/login').send({email: 'a@x.com'});
 
     expect(res.status).toBe(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  it('login rejects a password over 72 bytes instead of matching on its first 72 bytes', async () => {
+    fakeCustomersTable();
+    const exactly72 = 'p'.repeat(72);
+    await request(app).post('/auth/register').send({email: 'a@x.com', password: exactly72});
+    pool.query.mockClear();
+
+    const withExtraTail = await request(app).post('/auth/login').send({email: 'a@x.com', password: `${exactly72}-extra`});
+
+    expect(withExtraTail.status).toBe(400);
+    expect(withExtraTail.body.error).toMatch(/72 bytes/);
     expect(pool.query).not.toHaveBeenCalled();
   });
 });

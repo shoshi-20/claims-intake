@@ -92,8 +92,10 @@ describe('POST /auth/staff/login', () => {
     fakeEmployeesTable([activeAdjuster]);
 
     const res = await staffLogin({email: 'not-an-email', password: PASSWORD});
+    const tooLong = await staffLogin({email: 'adj@x.com', password: 'p'.repeat(73)});
 
     expect(res.status).toBe(400);
+    expect(tooLong.status).toBe(400);
     expect(pool.query).not.toHaveBeenCalled();
   });
 });
@@ -128,6 +130,7 @@ describe('createAdjuster', () => {
 
     await expect(createAdjuster(db, {email: 'nope', password: PASSWORD})).rejects.toThrow();
     await expect(createAdjuster(db, {email: 'adj@x.com', password: 'short'})).rejects.toThrow(/8 characters/);
+    await expect(createAdjuster(db, {email: 'adj@x.com', password: 'א'.repeat(37)})).rejects.toThrow(/72 bytes/);
     expect(db.query).not.toHaveBeenCalled();
   });
 });
