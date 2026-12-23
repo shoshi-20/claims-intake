@@ -1,36 +1,27 @@
 import express from 'express';
 import cors from 'cors';
 import claimsRoutes from './routes/claims.route.js';
-import {authenticate} from './middleware/auth.middleware.js';
-import mongoose from 'mongoose';
-import dotenv from 'dotenv';
+import {authenticate as authenticateFromEnv} from './middleware/auth.middleware.js';
 
-const connectDB = async () => {
-  try {
-    const {MONGO_URI} = process.env;
-    if (!MONGO_URI) {
-      console.error('MONGO_URI is not defined in environment variables');
-      process.exit(1);
-    }
-    await mongoose.connect(MONGO_URI);
-    console.log('Connected to MongoDB');
-  } catch (err) {
-    console.error('Failed to connect to MongoDB', err);
-    process.exit(1);
-  }
+// Builds the app without connecting to a database or listening, so tests can use it directly.
+// Tests pass their own `authenticate` wired to a test key; production uses the JWKS one.
+export const createApp = ({authenticate = authenticateFromEnv} = {}) => {
+  const app = express();
+
+  app.use(cors());
+  app.use(express.json());
+  app.get('/health', (_, res) => res.json({status: 'ok'}));
+  app.use(authenticate);
+  app.use('/claims', claimsRoutes);
+
+  // Last in the chain: errors such as malformed JSON get the usual {error} shape instead of
+  // Express's HTML page with a stack trace. Express needs all four parameters to see an error handler.
+  app.use((err, _req, res, _next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({error: 'Invalid JSON body'});
+    if (err.type === 'entity.too.large') return res.status(413).json({error: 'Request body too large'});
+    console.error(err);
+    res.status(500).json({error: 'Server error'});
+  });
+
+  return app;
 };
-
-dotenv.config();
-const app = express();
-connectDB();
-
-app.use(
-  cors(),
-  // { origin: 'http://localhost:5173' }
-); //add specific url
-app.use(express.json());
-app.get('/health', (_, res) => res.json({status: 'ok'}));
-app.use(authenticate);
-app.use('/claims', claimsRoutes);
-
-export default app;
