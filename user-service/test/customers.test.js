@@ -103,6 +103,17 @@ describe('POST /auth/register', () => {
     expect(pool.query).toHaveBeenCalledTimes(2);
   });
 
+  it('register returns 400 for an email longer than 254 characters, before the database rejects it', async () => {
+    fakeCustomersTable();
+
+    const res = await request(app)
+      .post('/auth/register')
+      .send({email: `${'a'.repeat(250)}@example.com`, password: PASSWORD});
+
+    expect(res.status).toBe(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
   it('register lower-cases and trims the email', async () => {
     fakeCustomersTable();
 
@@ -133,6 +144,23 @@ describe('POST /auth/register', () => {
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual({error: 'Server error'});
+  });
+});
+
+describe('request errors', () => {
+  it('a malformed JSON body gets a 400 {error} JSON response with no stack trace', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await request(app)
+      .post('/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email":');
+
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({error: 'Invalid JSON body'});
+    expect(res.text).not.toMatch(/node_modules|SyntaxError/);
+    expect(pool.query).not.toHaveBeenCalled();
   });
 });
 
@@ -207,16 +235,16 @@ describe('POST /auth/login', () => {
     expect(pool.query).not.toHaveBeenCalled();
   });
 
-  it('login rejects a password over 72 bytes instead of matching on its first 72 bytes', async () => {
+  it('login refuses a password over 72 bytes with the generic 401 instead of matching on its first 72 bytes', async () => {
     fakeCustomersTable();
     const exactly72 = 'p'.repeat(72);
     await request(app).post('/auth/register').send({email: 'a@x.com', password: exactly72});
-    pool.query.mockClear();
+    const compare = vi.spyOn(bcrypt, 'compare');
 
     const withExtraTail = await request(app).post('/auth/login').send({email: 'a@x.com', password: `${exactly72}-extra`});
 
-    expect(withExtraTail.status).toBe(400);
-    expect(withExtraTail.body.error).toMatch(/72 bytes/);
-    expect(pool.query).not.toHaveBeenCalled();
+    expect(withExtraTail.status).toBe(401);
+    expect(withExtraTail.body).toEqual(GENERIC_LOGIN_ERROR);
+    expect(compare).toHaveBeenCalledTimes(1);
   });
 });

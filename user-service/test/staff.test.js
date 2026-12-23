@@ -92,11 +92,19 @@ describe('POST /auth/staff/login', () => {
     fakeEmployeesTable([activeAdjuster]);
 
     const res = await staffLogin({email: 'not-an-email', password: PASSWORD});
-    const tooLong = await staffLogin({email: 'adj@x.com', password: 'p'.repeat(73)});
 
     expect(res.status).toBe(400);
-    expect(tooLong.status).toBe(400);
     expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  it('staff login refuses a password over 72 bytes with the generic 401', async () => {
+    const exactly72 = 'p'.repeat(72);
+    fakeEmployeesTable([{...activeAdjuster, password_hash: bcrypt.hashSync(exactly72, 4)}]);
+
+    const res = await staffLogin({email: 'adj@x.com', password: `${exactly72}-extra`});
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual(GENERIC_LOGIN_ERROR);
   });
 });
 

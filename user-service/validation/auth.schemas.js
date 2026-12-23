@@ -1,36 +1,32 @@
 import {z} from 'zod';
+import {fitsBcrypt, MAX_PASSWORD_BYTES} from '../lib/passwords.js';
 
-// bcrypt only uses the first 72 bytes of a password and silently ignores the rest, so a longer
-// password would match any other password with the same first 72 bytes. The limit is in UTF-8
-// bytes, not characters: a Hebrew letter takes 2 bytes, many emoji take 4.
-const MAX_PASSWORD_BYTES = 72;
-const fitsBcrypt = (value) => Buffer.byteLength(value, 'utf8') <= MAX_PASSWORD_BYTES;
-const TOO_LONG = `Password is too long (at most ${MAX_PASSWORD_BYTES} bytes)`;
+// 254 characters is the longest address SMTP allows; it also fits the VARCHAR(255) column.
+const MAX_EMAIL_LENGTH = 254;
 
 // Trimmed and lower-cased before the format check, so "A@x.com " and "a@x.com" are one account.
 const email = z
   .string({error: 'Email is required'})
   .trim()
   .toLowerCase()
+  .max(MAX_EMAIL_LENGTH, {error: 'Email is too long'})
   .pipe(z.email({error: 'Invalid email address'}));
 
 // Unknown keys such as `role` are stripped: registration can never choose a role.
+// The byte limit protects new passwords from bcrypt's silent truncation (see lib/passwords.js).
 export const registerSchema = z.object({
   email,
   password: z
     .string({error: 'Password is required'})
     .min(8, {error: 'Password must be at least 8 characters'})
-    .refine(fitsBcrypt, {error: TOO_LONG}),
+    .refine(fitsBcrypt, {error: `Password is too long (at most ${MAX_PASSWORD_BYTES} bytes)`}),
 });
 
-// Login does not apply the 8-character rule: a short password simply fails to match.
-// It does apply the byte limit, so a long password cannot match on its first 72 bytes.
+// Login checks only that a password is present. A password that is too short or too long
+// cannot be correct, so it fails like any wrong password: 401 "Invalid email or password".
 export const loginSchema = z.object({
   email,
-  password: z
-    .string({error: 'Password is required'})
-    .min(1, {error: 'Password is required'})
-    .refine(fitsBcrypt, {error: TOO_LONG}),
+  password: z.string({error: 'Password is required'}).min(1, {error: 'Password is required'}),
 });
 
 export const firstIssueMessage = (error) => error.issues[0]?.message ?? 'Invalid request';
