@@ -160,9 +160,25 @@ describe('POST /claims/upload-url', () => {
   });
 
   it.each([
+    ['a missing fileType', {fileName: 'photo.png'}],
+    ['an empty fileType', {fileName: 'photo.png', fileType: ''}],
+  ])('answers "File type is required" for %s', async (_label, body) => {
+    const res = await askUploadUrl(tokens.alice, body);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({error: 'File type is required'});
+  });
+
+  it('names every allowed type in the error for a rejected type', async () => {
+    const res = await askUploadUrl(tokens.alice, {fileName: 'page.html', fileType: 'text/html'});
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({error: 'File type must be one of: PDF, JPEG, PNG'});
+  });
+
+  it.each([
     ['a missing fileName', {fileType: 'image/png'}],
     ['a blank fileName', {fileName: '   ', fileType: 'image/png'}],
-    ['a missing fileType', {fileName: 'photo.png'}],
     ['an SVG image', {fileName: 'logo.svg', fileType: 'image/svg+xml'}],
   ])('returns 400 for %s', async (_label, body) => {
     const res = await askUploadUrl(tokens.alice, body);

@@ -3,7 +3,15 @@ import path from 'node:path';
 import {GetObjectCommand, PutObjectCommand, S3Client} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 
-const ALLOWED_CONTENT_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+// The one list of accepted uploads: content type → the name shown to users in error messages.
+// Adding a type here updates both the check and the message.
+const ALLOWED_CONTENT_TYPES = new Map([
+  ['application/pdf', 'PDF'],
+  ['image/jpeg', 'JPEG'],
+  ['image/png', 'PNG'],
+]);
+
+export const ALLOWED_FILE_TYPE_NAMES = Object.freeze([...ALLOWED_CONTENT_TYPES.values()]);
 const MAX_FILE_NAME_LENGTH = 100;
 // Presigned URLs are short-lived: the browser uses the upload URL right away, and a download
 // link that leaks stops working after five minutes.

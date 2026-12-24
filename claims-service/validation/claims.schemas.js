@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {ClaimStatus, ClaimType, riskLevels} from '../enums.js';
-import {isAllowedContentType} from '../services/storage.service.js';
+import {ALLOWED_FILE_TYPE_NAMES, isAllowedContentType} from '../services/storage.service.js';
 
 export const MAX_DESCRIPTION_LENGTH = 5000;
 const MAX_NAME_LENGTH = 200;
@@ -75,12 +75,15 @@ export const updateStatusSchema = z.object(
 );
 
 // The file name only has to be present: storage.service turns any name into a safe key.
+// An empty fileType counts as missing; the refine runs only on a non-empty one, so each case
+// gets its own message. The allowed names come from storage.service's table.
 export const uploadUrlSchema = z.object(
   {
     fileName: requiredText('File name', 255),
     fileType: z
       .string({error: 'File type is required'})
-      .refine(isAllowedContentType, {error: 'File type must be PDF, JPEG or PNG'}),
+      .min(1, {error: 'File type is required', abort: true})
+      .refine(isAllowedContentType, {error: `File type must be one of: ${oneOf(ALLOWED_FILE_TYPE_NAMES)}`}),
   },
   {error: 'Request body must be a JSON object'},
 );
