@@ -1,5 +1,13 @@
 import {Router} from 'express';
-import {getClaims, createClaim, getClaimById, updateStatus, getUploadUrl, checkDescription} from '../controllers/claims.controller.js';
+import {
+  getClaims,
+  createClaim,
+  getClaimById,
+  updateStatus,
+  getUploadUrl,
+  getDocumentUrl,
+  checkDescription,
+} from '../controllers/claims.controller.js';
 import {requireRole} from '../middleware/authorize.js';
 import {Roles} from '../enums.js';
 
@@ -13,9 +21,10 @@ router.use(requireRole(Roles.Claimant, Roles.Adjuster));
 
 router.get('/', getClaims);
 router.post('/', requireRole(Roles.Claimant), createClaim);
-router.post('/upload-url', getUploadUrl);
+router.post('/upload-url', requireRole(Roles.Claimant), getUploadUrl);
 router.post('/check-description', checkDescription);
 router.get('/:id', getClaimById);
+router.get('/:id/document-url', getDocumentUrl);
 router.patch('/:id/status', requireRole(Roles.Adjuster), updateStatus);
 
 export default router;

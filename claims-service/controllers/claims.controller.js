@@ -1,9 +1,8 @@
-import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
-import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {ClaimModel} from '../models/Claim.js';
 import {Roles} from '../enums.js';
 import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.js';
 import {isLegalTransition} from '../services/claimStatus.js';
+import {createDownloadUrl, createUploadUrl} from '../services/storage.service.js';
 import {
   createClaimSchema,
   firstIssueMessage,
@@ -11,6 +10,7 @@ import {
   isValidObjectId,
   listQuerySchema,
   updateStatusSchema,
+  uploadUrlSchema,
 } from '../validation/claims.schemas.js';
 
 // Handlers below need no try/catch: Express 5 passes a rejected promise to the app's error
@@ -126,30 +126,21 @@ const updateStatus = async (req, res) => {
 };
 
 const getUploadUrl = async (req, res) => {
-  try {
-    const {fileName, fileType} = req.body;
-    if (!fileName || !fileType) {
-      return res.status(400).json({error: 'fileName and fileType are required'});
-    }
+  // The type is checked before anything is signed; the key is built here, never taken from the client.
+  const parsed = uploadUrlSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
 
-    const s3 = new S3Client({
-      region: process.env.AWS_REGION,
-    });
-    // const key = `claims/${req.user.id}/${Date.now()}-${fileName}`;
-    // const key = `${process.env.AWS_BUCKET_NAME}/${fileName}`;
-    const key = fileName;
-
-    const command = new PutObjectCommand({
-      Bucket: process.env.AWS_BUCKET_NAME,
-      Key: key,
-      ContentType: fileType,
-    });
-
-    const uploadUrl = await getSignedUrl(s3, command, {expiresIn: 3600});
-    res.json({uploadUrl: uploadUrl, key: key});
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
-  }
+  const {fileName, fileType} = parsed.data;
+  res.json(await createUploadUrl({userId: req.user.id, fileName, fileType}));
 };
 
-export {getClaims, createClaim, getClaimById, updateStatus, getUploadUrl, checkDescription};
+// A five-minute link to the claim's document, for the owner or an adjuster.
+const getDocumentUrl = async (req, res) => {
+  const claim = await findVisibleClaim(req.params.id, req.user);
+  if (!claim) return res.status(404).json(CLAIM_NOT_FOUND);
+  if (!claim.documentKey) return res.status(404).json({error: 'This claim has no document'});
+
+  res.json({url: await createDownloadUrl(claim.documentKey)});
+};
+
+export {getClaims, createClaim, getClaimById, updateStatus, getUploadUrl, getDocumentUrl, checkDescription};

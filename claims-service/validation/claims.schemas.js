@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {ClaimStatus, ClaimType, riskLevels} from '../enums.js';
+import {isAllowedContentType} from '../services/storage.service.js';
 
 export const MAX_DESCRIPTION_LENGTH = 5000;
 const MAX_NAME_LENGTH = 200;
@@ -58,6 +59,17 @@ export const listQuerySchema = z.object({
 export const updateStatusSchema = z.object(
   {
     status: z.enum(Object.values(ClaimStatus), {error: `status must be one of: ${oneOf(Object.values(ClaimStatus))}`}),
+  },
+  {error: 'Request body must be a JSON object'},
+);
+
+// The file name only has to be present: storage.service turns any name into a safe key.
+export const uploadUrlSchema = z.object(
+  {
+    fileName: requiredText('File name', 255),
+    fileType: z
+      .string({error: 'File type is required'})
+      .refine(isAllowedContentType, {error: 'File type must be PDF, JPEG or PNG'}),
   },
   {error: 'Request body must be a JSON object'},
 );
