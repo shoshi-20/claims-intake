@@ -8,12 +8,14 @@ import {useContext} from 'react';
 import {AuthContext} from '../context';
 import AIRiskBadge from '../components/AIRiskBadge';
 import AIAssessmentPanel from '../components/AIAssessmentPanel';
+import {getErrorMessage} from '../api/http';
 
 const Claims = () => {
   const navigate = useNavigate();
   const [claims, setClaims] = React.useState<Claim[]>([]);
   const [expandedClaimId, setExpandedClaimId] = React.useState<string | null>(null);
-  const {getClaims} = useClaimsApi();
+  const [error, setError] = React.useState('');
+  const {getClaims, getDocumentUrl} = useClaimsApi();
   const {currentUser, logout} = useContext(AuthContext);
 
   useEffect(() => {
@@ -26,11 +28,28 @@ const Claims = () => {
           navigate('/login');
           return;
         }
-        console.error('Failed to fetch claims', error);
+        setError(getErrorMessage(error, 'Could not load claims. Please try again.'));
       }
     };
     fetchClaims();
   }, [getClaims, navigate]);
+
+  // The tab is opened during the click, while the browser still counts it as the user's action,
+  // so popup blockers allow it. Its link back to this page is cut (noopener) before it is
+  // pointed at the document's short-lived URL.
+  const openDocument = async (claimId: string) => {
+    setError('');
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const url = await getDocumentUrl(claimId);
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank', 'noopener');
+    } catch (err) {
+      tab?.close();
+      setError(getErrorMessage(err, 'Could not open the document. Please try again.'));
+    }
+  };
 
   return (
     <main className='claims-page'>
@@ -60,9 +79,14 @@ const Claims = () => {
       </div>
       <div className='claims-cards'>
         <ClaimCard text='Total claims' number={claims.length} />
-        <ClaimCard text='Approved today' number={claims.filter((claim) => claim.status === 'Approved').length} />
+        <ClaimCard text='Approved' number={claims.filter((claim) => claim.status === 'Approved').length} />
         <ClaimCard text='Pending review' number={claims.filter((claim) => claim.status === 'Pending').length} />
       </div>
+      {error ? (
+        <p className='form-error' role='alert'>
+          {error}
+        </p>
+      ) : null}
       <div className='claims-table-shell'>
         <table className='claims-table'>
           <thead>
@@ -93,7 +117,15 @@ const Claims = () => {
                     <td>
                       <StatusBadge status={claim.status} />
                     </td>
-                    <td>{claim.documentKey ?? '—'}</td>
+                    <td>
+                      {claim.documentKey && claim._id ? (
+                        <button type='button' className='btn btn-secondary' onClick={() => openDocument(claim._id!)}>
+                          View
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td>
                       <AIRiskBadge
                         riskLevel={claim.aiAssessment?.riskLevel}

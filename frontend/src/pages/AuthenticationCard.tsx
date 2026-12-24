@@ -3,6 +3,7 @@ import {register} from '../api/auth.api';
 import FormField from '../components/FormField';
 import {useContext, useState} from 'react';
 import {AuthContext} from '../context';
+import {getErrorMessage} from '../api/http';
 
 interface AuthenticationCardProps {
   action: 'login' | 'register';
@@ -13,14 +14,14 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
   const {login} = useContext(AuthContext);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
 
   const handleLogin = async () => {
     try {
       await login(email, password);
       navigate('/claims');
-    } catch (error) {
-      console.error('Login failed:', error);
-      alert('Login failed. Please try again.');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Login failed. Please try again.'));
     }
   };
 
@@ -28,13 +29,13 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
     try {
       const user = await register(email, password);
       if (user) navigate('/login');
-    } catch (error) {
-      console.error('Registration failed:', error);
-      alert('Registration failed. Please try again.');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Registration failed. Please try again.'));
     }
   };
   const handleSubmit: NonNullable<React.ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
+    setError('');
     if (action === 'login') {
       await handleLogin();
       return;
@@ -49,6 +50,11 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
         <p className='auth-subtitle'>{action === 'login' ? 'Sign in to your account' : 'Create a new account'}</p>
         <FormField label='Email' type='email' value={email} onChange={(e) => setEmail(e.target.value)} />
         <FormField label='Password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} />
+        {error ? (
+          <p className='form-error' role='alert'>
+            {error}
+          </p>
+        ) : null}
         <button type='submit' className='btn btn-primary auth-action'>
           {action === 'login' ? 'Login' : 'Register'}
         </button>

@@ -3,6 +3,7 @@ import {AuthContext} from '../context';
 import {
   checkDescriptionCompleteness as checkDescriptionCompletenessRequest,
   createClaim as createClaimRequest,
+  getDocumentUrl as getDocumentUrlRequest,
   getClaims as getClaimsRequest,
   getUploadUrl as getUploadUrlRequest,
 } from './claims.api';
@@ -26,6 +27,8 @@ export const useClaimsApi = () => {
 
   const getUploadUrl = useCallback((fileName: string, fileType: string) => getUploadUrlRequest(fileName, fileType, requireToken()), [requireToken]);
 
+  const getDocumentUrl = useCallback((id: string) => getDocumentUrlRequest(id, requireToken()), [requireToken]);
+
   const checkDescriptionCompleteness = useCallback(
     (description: string, claimType: ClaimType, incidentDate: string) =>
       checkDescriptionCompletenessRequest(description, claimType, incidentDate, requireToken()),
@@ -37,9 +40,10 @@ export const useClaimsApi = () => {
       getClaims,
       createClaim,
       getUploadUrl,
+      getDocumentUrl,
       checkDescriptionCompleteness,
     }),
-    [getClaims, createClaim, getUploadUrl, checkDescriptionCompleteness],
+    [getClaims, createClaim, getUploadUrl, getDocumentUrl, checkDescriptionCompleteness],
   );
 };
 

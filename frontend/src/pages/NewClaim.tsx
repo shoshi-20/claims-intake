@@ -7,6 +7,7 @@ import {isUnauthenticatedError, useClaimsApi} from '../api/useClaimsApi';
 import {useContext} from 'react';
 import {AuthContext} from '../context';
 import DescriptionHintsPanel from '../components/DescriptionHints';
+import {getErrorMessage, isUnauthorizedError} from '../api/http';
 
 const MIN_HINT_CHARACTERS = 50;
 const HINT_DEBOUNCE_MS = 800;
@@ -32,6 +33,7 @@ const NewClaim = () => {
   const [hints, setHints] = useState<DescriptionHints | null>(null);
   const [isHintsLoading, setIsHintsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const description = claim.description?.trim() ?? '';
@@ -97,7 +99,7 @@ const NewClaim = () => {
         setDocument(null);
         setHints(null);
       } else {
-        console.error('Failed to create claim');
+        setError('The claim could not be saved. Please try again.');
       }
     } catch (err) {
       if (isUnauthenticatedError(err)) {
@@ -110,9 +112,10 @@ const NewClaim = () => {
 
   const handleSubmit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
+    setError('');
 
     if (!claim.claimantName || !claim.policyNumber || !claim.claimType || !claim.incidentDate || !claim.description) {
-      alert('Please fill in all required fields');
+      setError('Please fill in all required fields');
       return;
     }
 
@@ -151,8 +154,9 @@ const NewClaim = () => {
         navigate('/login');
         return;
       }
-      console.error('Error uploading document:', err);
-      alert('Failed to upload document. Please try again.');
+      // An expired session is already handled: the app has gone to the login page.
+      if (isUnauthorizedError(err)) return;
+      setError(getErrorMessage(err, 'The claim could not be submitted. Please try again.'));
       return;
     } finally {
       setIsSubmitting(false);
@@ -197,6 +201,11 @@ const NewClaim = () => {
           minChars={MIN_HINT_CHARACTERS}
           currentLength={claim.description.trim().length}
         />
+        {error ? (
+          <p className='form-error' role='alert'>
+            {error}
+          </p>
+        ) : null}
         <div className='new-claim-actions'>
           <button type='button' className='btn btn-secondary' onClick={handleCancel}>
             Cancel

@@ -1,6 +1,6 @@
 export enum ClaimStatus {
   PENDING = 'Pending',
-  IN_REVIEW = 'In Review',
+  IN_REVIEW = 'In review',
   APPROVED = 'Approved',
   REJECTED = 'Rejected',
 }

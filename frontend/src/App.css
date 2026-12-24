@@ -545,3 +545,12 @@
     align-items: flex-start;
   }
 }
+
+.form-error {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: 0.93rem;
+}
