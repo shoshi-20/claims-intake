@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import {createProxyMiddleware} from 'http-proxy-middleware';
 import {createAuthenticate} from './authenticate.js';
+import {buildLimiters} from './rateLimits.js';
 
 // The only requests that need no token. Matched exactly on method and path, so anything unusual
 // (a trailing slash, another method) falls back to requiring a token.
@@ -14,6 +15,10 @@ const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 // "/claims" and "/claims/..." but not "/claimsx": a whole path segment.
 const under = (prefix) => (path) => path === prefix || path.startsWith(`${prefix}/`);
+
+// claims-service matches routes ignoring case and a trailing slash, so the check-description
+// limit must too, or "/claims/check-description/" would fall under the looser /claims limit.
+const isCheckDescription = (req) => req.method === 'POST' && req.path.toLowerCase().replace(/\/+$/, '') === '/claims/check-description';
 
 const requestId = (req, res, next) => {
   const incoming = req.get('X-Request-Id');
@@ -41,9 +46,10 @@ const proxyTo = (target, isRoutedHere) =>
   });
 
 // The request passes through, in order: request id → security headers → CORS → health check →
-// 404 for unknown paths → token check (except public routes) → proxy to the owning service.
+// 404 for unknown paths → per-IP limits on login/register → token check (except public routes)
+// → per-user limits on /claims → proxy to the owning service.
 // The gateway checks who the caller is; what they may do is decided by each service.
-export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServiceUrl, corsOrigin}) => {
+export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServiceUrl, corsOrigin, limiters = buildLimiters()}) => {
   if (!userServiceUrl) throw new Error('user-service URL is required');
   if (!claimsServiceUrl) throw new Error('claims-service URL is required');
   if (!corsOrigin) throw new Error('CORS origin is required');
@@ -67,7 +73,19 @@ export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServi
     res.status(404).json({error: 'Not found'});
   });
 
+  // Public routes have no user yet, so they are limited per IP. One limiter instance on both
+  // login paths means one shared counter.
+  app.post(['/auth/login', '/auth/staff/login'], limiters.login);
+  app.post('/auth/register', limiters.register);
+
   app.use((req, res, next) => (PUBLIC_ROUTES.has(`${req.method} ${req.path}`) ? next() : authenticate(req, res, next)));
+
+  // After authentication, so /claims is limited per user and a bad token costs no quota.
+  app.use((req, res, next) => {
+    if (!isClaimsPath(req.path)) return next();
+    const limiter = isCheckDescription(req) ? limiters.checkDescription : limiters.claims;
+    return limiter(req, res, next);
+  });
 
   app.use(proxyTo(userServiceUrl, isAuthPath));
   app.use(proxyTo(claimsServiceUrl, isClaimsPath));

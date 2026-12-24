@@ -3,53 +3,11 @@ import http from 'node:http';
 import request from 'supertest';
 import {calculateJwkThumbprint, createRemoteJWKSet, exportJWK, generateKeyPair, SignJWT} from 'jose';
 import {createApp} from '../src/app.js';
+import {ALLOWED_ORIGIN, AUDIENCE, deadUrl, ISSUER, sign, startStub} from './helpers.js';
 
-const ISSUER = 'claims-intake-test';
-const AUDIENCE = 'claims-intake-api-test';
-const ALLOWED_ORIGIN = 'http://localhost:8080';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const CLAIMANT = {sub: 'u1', email: 'alice@x.com', role: 'claimant'};
-
-// A tiny HTTP server standing in for a service. It records every request it receives and
-// answers with JSON; a path ending in /missing gets a 404 so error pass-through can be checked.
-const startStub = async (name) => {
-  const calls = [];
-  const server = http.createServer((req, res) => {
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk) => (body += chunk));
-    req.on('end', () => {
-      calls.push({method: req.method, url: req.url, headers: req.headers, body});
-      const missing = req.url.endsWith('/missing');
-      res.writeHead(missing ? 404 : 200, {'Content-Type': 'application/json'});
-      res.end(JSON.stringify(missing ? {error: 'Claim not found'} : {service: name, received: body}));
-    });
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return {
-    calls,
-    url: `http://127.0.0.1:${server.address().port}`,
-    close: () => {
-      server.closeAllConnections();
-      return new Promise((resolve) => server.close(resolve));
-    },
-  };
-};
-
-// The URL of a port that nothing listens on.
-const deadUrl = async () => {
-  const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  await new Promise((resolve) => server.close(resolve));
-  return url;
-};
-
-const sign = ({sub, ...claims}, privateKey, {alg = 'RS256', expiresAt = '1h', subject = true} = {}) => {
-  const jwt = new SignJWT({...claims, ...(subject ? {id: sub} : {})}).setProtectedHeader({alg}).setIssuer(ISSUER).setAudience(AUDIENCE).setExpirationTime(expiresAt);
-  return (subject ? jwt.setSubject(sub) : jwt).sign(privateKey);
-};
 
 let keys;
 let otherKeys;
