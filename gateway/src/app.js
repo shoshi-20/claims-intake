@@ -1,0 +1,76 @@
+import {randomUUID} from 'node:crypto';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import {createProxyMiddleware} from 'http-proxy-middleware';
+import {createAuthenticate} from './authenticate.js';
+
+// The only requests that need no token. Matched exactly on method and path, so anything unusual
+// (a trailing slash, another method) falls back to requiring a token.
+const PUBLIC_ROUTES = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/staff/login']);
+
+// A caller may send its own X-Request-Id to trace a request end to end; anything odd is replaced.
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+// "/claims" and "/claims/..." but not "/claimsx": a whole path segment.
+const under = (prefix) => (path) => path === prefix || path.startsWith(`${prefix}/`);
+
+const requestId = (req, res, next) => {
+  const incoming = req.get('X-Request-Id');
+  const id = incoming && REQUEST_ID.test(incoming) ? incoming : randomUUID();
+  req.headers['x-request-id'] = id; // the proxy forwards it to the service
+  res.set('X-Request-Id', id);
+  next();
+};
+
+// Streams the request to the service untouched: path, query, headers (including Authorization)
+// and body. The gateway never parses bodies, so what the client sent is what the service gets.
+const proxyTo = (target, isRoutedHere) =>
+  createProxyMiddleware({
+    target,
+    pathFilter: (path) => isRoutedHere(path),
+    changeOrigin: true,
+    on: {
+      error: (err, req, res) => {
+        console.error(`Proxy to ${target} failed for ${req.method} ${req.url}: ${err.message}`);
+        if (res.headersSent) return res.end();
+        res.writeHead(502, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Service unavailable'}));
+      },
+    },
+  });
+
+// The request passes through, in order: request id → security headers → CORS → health check →
+// 404 for unknown paths → token check (except public routes) → proxy to the owning service.
+// The gateway checks who the caller is; what they may do is decided by each service.
+export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServiceUrl, corsOrigin}) => {
+  if (!userServiceUrl) throw new Error('user-service URL is required');
+  if (!claimsServiceUrl) throw new Error('claims-service URL is required');
+  if (!corsOrigin) throw new Error('CORS origin is required');
+
+  const authenticate = createAuthenticate({getKey, issuer, audience});
+  const isAuthPath = under('/auth');
+  const isClaimsPath = under('/claims');
+
+  const app = express();
+
+  app.use(requestId);
+  app.use(helmet());
+  // An array, not a string: the allow-origin header is sent only when the origin matches.
+  app.use(cors({origin: [corsOrigin]}));
+  app.get('/health', (_req, res) => res.json({status: 'ok'}));
+
+  // Only the two services are reachable. Anything else, including user-service's JWKS endpoint,
+  // is 404 whether or not the caller has a token.
+  app.use((req, res, next) => {
+    if (isAuthPath(req.path) || isClaimsPath(req.path)) return next();
+    res.status(404).json({error: 'Not found'});
+  });
+
+  app.use((req, res, next) => (PUBLIC_ROUTES.has(`${req.method} ${req.path}`) ? next() : authenticate(req, res, next)));
+
+  app.use(proxyTo(userServiceUrl, isAuthPath));
+  app.use(proxyTo(claimsServiceUrl, isClaimsPath));
+
+  return app;
+};
