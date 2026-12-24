@@ -1,9 +1,17 @@
 import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {ClaimModel} from '../models/Claim.js';
-import {ClaimStatus, Roles} from '../enums.js';
+import {Roles} from '../enums.js';
 import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.js';
-import {createClaimSchema, firstIssueMessage, isOwnDocumentKey, isValidObjectId, listQuerySchema} from '../validation/claims.schemas.js';
+import {isLegalTransition} from '../services/claimStatus.js';
+import {
+  createClaimSchema,
+  firstIssueMessage,
+  isOwnDocumentKey,
+  isValidObjectId,
+  listQuerySchema,
+  updateStatusSchema,
+} from '../validation/claims.schemas.js';
 
 // Handlers below need no try/catch: Express 5 passes a rejected promise to the app's error
 // handler, which logs it and answers 500 {error: 'Server error'} without leaking details.
@@ -91,20 +99,30 @@ const getClaimById = async (req, res) => {
 };
 
 const updateStatus = async (req, res) => {
-  try {
-    const {id} = req.params;
-    const {status} = req.body;
-    if (!Object.values(ClaimStatus).includes(status)) {
-      return res.status(400).json({error: 'Invalid status'});
-    }
-    const claim = await ClaimModel.findById(id);
-    if (!claim) return res.status(404).json({error: 'Claim not found'});
-    claim.status = status;
-    await claim.save();
-    res.json(claim);
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
+  const parsed = updateStatusSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
+  const {status: to} = parsed.data;
+
+  const claim = await findVisibleClaim(req.params.id, req.user);
+  if (!claim) return res.status(404).json(CLAIM_NOT_FOUND);
+
+  const from = claim.status;
+  if (!isLegalTransition(from, to)) {
+    return res.status(409).json({error: `Cannot change status from ${from} to ${to}`});
   }
+
+  // One atomic write that changes the status and appends the history entry, and only if the
+  // status is still the one checked above. If another adjuster changed it in the meantime,
+  // nothing is written and this caller gets 409 instead of silently overwriting that decision.
+  const updated = await ClaimModel.findOneAndUpdate(
+    {_id: claim._id, status: from},
+    {$set: {status: to}, $push: {statusHistory: {from, to, by: req.user.id, at: new Date()}}},
+    {returnDocument: 'after', runValidators: true},
+  );
+  if (!updated) {
+    return res.status(409).json({error: 'The claim was changed by someone else; reload it and try again'});
+  }
+  res.json(updated);
 };
 
 const getUploadUrl = async (req, res) => {

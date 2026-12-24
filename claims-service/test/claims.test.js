@@ -1,11 +1,11 @@
-import {describe, it, expect, beforeAll, afterAll, beforeEach, vi} from 'vitest';
+import {describe, it, expect, beforeAll, beforeEach, vi} from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
-import {MongoMemoryServer} from 'mongodb-memory-server';
 import {createApp} from '../server.js';
 import {ClaimModel} from '../models/Claim.js';
 import {assessClaim} from '../services/ai.service.js';
 import {bearer, makeKeys, signTestToken, testAuthenticate} from './helpers/auth.js';
+import {useTestDatabase} from './helpers/db.js';
 
 // Tests never call OpenAI: the AI service is replaced and each test sets its answer.
 vi.mock('../services/ai.service.js', () => ({
@@ -45,14 +45,12 @@ const validClaim = (overrides = {}) => ({
 const seedClaim = (overrides = {}) =>
   ClaimModel.create({...validClaim(), incidentDate: new Date('2026-12-20'), userId: ALICE.sub, ...overrides});
 
-let mongo;
 let app;
 const tokens = {};
 
-beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+useTestDatabase();
 
+beforeAll(async () => {
   const keys = await makeKeys();
   app = createApp({authenticate: testAuthenticate(keys.publicKey)});
   tokens.alice = await signTestToken(ALICE, keys.privateKey);
@@ -60,11 +58,6 @@ beforeAll(async () => {
   tokens.adjuster = await signTestToken(ADJUSTER, keys.privateKey);
   tokens.unknownRole = await signTestToken({...ALICE, role: 'admin'}, keys.privateKey);
   tokens.noRole = await signTestToken({sub: 'u3', email: 'x@x.com'}, keys.privateKey);
-}, 60_000);
-
-afterAll(async () => {
-  await mongoose.disconnect();
-  await mongo?.stop();
 });
 
 beforeEach(async () => {

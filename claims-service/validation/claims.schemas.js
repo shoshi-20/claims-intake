@@ -55,6 +55,13 @@ export const listQuerySchema = z.object({
     .default(DEFAULT_LIST_LIMIT),
 });
 
+export const updateStatusSchema = z.object(
+  {
+    status: z.enum(Object.values(ClaimStatus), {error: `status must be one of: ${oneOf(Object.values(ClaimStatus))}`}),
+  },
+  {error: 'Request body must be a JSON object'},
+);
+
 // Upload keys are claims/{userId}/{uuid}-{safeName}. A claim may only point at a file under its
 // own user's prefix, and the rest must be one plain file name: no slashes, so no "../" and no
 // sub-folders, and it starts with a letter or digit, so it is never "." or "..".

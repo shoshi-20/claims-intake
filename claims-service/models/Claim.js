@@ -1,6 +1,17 @@
 import mongoose from 'mongoose';
 import {ClaimType, ClaimStatus, riskLevels, suggestedActions} from '../enums.js';
 
+// One entry per status change: an audit trail of who moved the claim, and when.
+const StatusChange = new mongoose.Schema(
+  {
+    from: {type: String, enum: Object.values(ClaimStatus), required: true},
+    to: {type: String, enum: Object.values(ClaimStatus), required: true},
+    by: {type: String, required: true}, // the adjuster's employee id
+    at: {type: Date, required: true},
+  },
+  {_id: false},
+);
+
 const Claim = new mongoose.Schema({
   // The owning customer's id, always taken from the token (never from the request body).
   userId: {type: String, required: true},
@@ -19,6 +30,7 @@ const Claim = new mongoose.Schema({
     analyzedAt: Date,
   },
   status: {type: String, default: ClaimStatus.Pending, enum: Object.values(ClaimStatus)},
+  statusHistory: {type: [StatusChange], default: []},
   createdAt: {type: Date, default: Date.now},
 });
 

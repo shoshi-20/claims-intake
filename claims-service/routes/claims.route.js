@@ -16,6 +16,6 @@ router.post('/', requireRole(Roles.Claimant), createClaim);
 router.post('/upload-url', getUploadUrl);
 router.post('/check-description', checkDescription);
 router.get('/:id', getClaimById);
-router.patch('/:id/status', updateStatus);
+router.patch('/:id/status', requireRole(Roles.Adjuster), updateStatus);
 
 export default router;
