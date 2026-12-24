@@ -1,52 +1,62 @@
-import dotenv from 'dotenv';
 import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {ClaimModel} from '../models/Claim.js';
-import {ClaimStatus} from '../enums.js';
+import {ClaimStatus, Roles} from '../enums.js';
 import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.js';
+import {createClaimSchema, firstIssueMessage, isOwnDocumentKey, isValidObjectId, listQuerySchema} from '../validation/claims.schemas.js';
 
-dotenv.config();
+// Handlers below need no try/catch: Express 5 passes a rejected promise to the app's error
+// handler, which logs it and answers 500 {error: 'Server error'} without leaking details.
+
+const CLAIM_NOT_FOUND = {error: 'Claim not found'};
+
+// The ownership rule in one place: adjusters see every claim, anyone else only their own.
+const visibleTo = (user) => (user.role === Roles.Adjuster ? {} : {userId: user.id});
+
+// A claim the caller may see, or null. A claim that exists but belongs to someone else is also
+// null, so the caller answers 404 and never reveals that the id exists.
+const findVisibleClaim = (id, user) => (isValidObjectId(id) ? ClaimModel.findOne({_id: id, ...visibleTo(user)}) : null);
 
 const getClaims = async (req, res) => {
-  try {
-    const claims = await ClaimModel.find();
-    res.json(claims);
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
-  }
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
+
+  const {status, riskLevel, limit} = parsed.data;
+  const filter = visibleTo(req.user);
+  if (status) filter.status = status;
+  if (riskLevel) filter['aiAssessment.riskLevel'] = riskLevel;
+
+  const claims = await ClaimModel.find(filter).sort({createdAt: -1}).limit(limit);
+  res.json(claims);
 };
 
 const createClaim = async (req, res) => {
-  try {
-    const {userId, claimantName, policyNumber, claimType, incidentDate, description, documentKey} = req.body;
-    if (
-      // !userId ||
-      !claimantName ||
-      !policyNumber ||
-      !claimType ||
-      !incidentDate ||
-      !description ||
-      !documentKey
-    ) {
-      return res.status(400).json({error: 'All fields are required'});
-    }
+  // Validate everything before the AI call: a bad request must not cost an OpenAI request.
+  const parsed = createClaimSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
 
-    const claim = new ClaimModel({userId, claimantName, policyNumber, claimType, incidentDate: new Date(incidentDate), description, documentKey});
-    const aiAssessmentResult = await assessClaim({claimType, incidentDate, description});
-    if (aiAssessmentResult.ok) {
-      claim.aiAssessment = aiAssessmentResult.data;
-    } else {
-      console.warn(`AI assessment unavailable: ${aiAssessmentResult.error.message}`);
-    }
-
-    await claim.save();
-    res.status(201).json({
-      ...claim.toObject(),
-      aiMessage: aiAssessmentResult.ok ? undefined : aiAssessmentResult.error.message,
-    });
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
+  const {documentKey, ...fields} = parsed.data;
+  if (documentKey !== undefined && !isOwnDocumentKey(documentKey, req.user.id)) {
+    return res.status(400).json({error: 'documentKey must be a file you uploaded'});
   }
+
+  const claim = new ClaimModel({...fields, documentKey, userId: req.user.id});
+  const aiAssessmentResult = await assessClaim({
+    claimType: fields.claimType,
+    incidentDate: fields.incidentDate.toISOString(),
+    description: fields.description,
+  });
+  if (aiAssessmentResult.ok) {
+    claim.aiAssessment = aiAssessmentResult.data;
+  } else {
+    console.warn(`AI assessment unavailable: ${aiAssessmentResult.error.message}`);
+  }
+
+  await claim.save();
+  res.status(201).json({
+    ...claim.toObject(),
+    aiMessage: aiAssessmentResult.ok ? undefined : aiAssessmentResult.error.message,
+  });
 };
 
 const checkDescription = async (req, res) => {
@@ -75,14 +85,9 @@ const checkDescription = async (req, res) => {
 };
 
 const getClaimById = async (req, res) => {
-  try {
-    const {id} = req.params;
-    const claim = await ClaimModel.findById(id);
-    if (!claim) return res.status(404).json({error: 'Claim not found'});
-    res.json(claim);
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
-  }
+  const claim = await findVisibleClaim(req.params.id, req.user);
+  if (!claim) return res.status(404).json(CLAIM_NOT_FOUND);
+  res.json(claim);
 };
 
 const updateStatus = async (req, res) => {

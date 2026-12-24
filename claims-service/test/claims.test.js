@@ -1,0 +1,321 @@
+import {describe, it, expect, beforeAll, afterAll, beforeEach, vi} from 'vitest';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import {MongoMemoryServer} from 'mongodb-memory-server';
+import {createApp} from '../server.js';
+import {ClaimModel} from '../models/Claim.js';
+import {assessClaim} from '../services/ai.service.js';
+import {bearer, makeKeys, signTestToken, testAuthenticate} from './helpers/auth.js';
+
+// Tests never call OpenAI: the AI service is replaced and each test sets its answer.
+vi.mock('../services/ai.service.js', () => ({
+  assessClaim: vi.fn(),
+  checkDescriptionCompleteness: vi.fn(),
+}));
+
+const ALICE = {sub: 'u1', email: 'alice@x.com', role: 'claimant'};
+const BOB = {sub: 'u2', email: 'bob@x.com', role: 'claimant'};
+const ADJUSTER = {sub: 'emp-1', email: 'adj@x.com', role: 'adjuster'};
+
+const AI_RESULT = {
+  riskLevel: 'Low',
+  riskFactors: [],
+  completenessScore: 90,
+  suggestedAction: 'Fast-track',
+  summary: 'Minor collision with a clear description.',
+  analyzedAt: new Date('2026-12-21T10:00:00Z'),
+};
+
+const NOT_FOUND = {error: 'Claim not found'};
+const ALICE_DOCUMENT_KEY = 'claims/u1/0b5e3c2a-8f0e-4a43-9d6b-1c2d3e4f5a6b-photo.png';
+
+// A request body Alice may send: every field valid, so a test that breaks one field
+// fails only because of that field.
+const validClaim = (overrides = {}) => ({
+  claimantName: 'Alice Levi',
+  policyNumber: 'POL-123',
+  claimType: 'Auto',
+  incidentDate: '2026-12-20T08:30:00.000Z',
+  description: 'Rear-ended at a red light; the rear bumper is cracked.',
+  documentKey: ALICE_DOCUMENT_KEY,
+  ...overrides,
+});
+
+// Inserts a claim directly, bypassing the API, for the list and get tests.
+const seedClaim = (overrides = {}) =>
+  ClaimModel.create({...validClaim(), incidentDate: new Date('2026-12-20'), userId: ALICE.sub, ...overrides});
+
+let mongo;
+let app;
+const tokens = {};
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+
+  const keys = await makeKeys();
+  app = createApp({authenticate: testAuthenticate(keys.publicKey)});
+  tokens.alice = await signTestToken(ALICE, keys.privateKey);
+  tokens.bob = await signTestToken(BOB, keys.privateKey);
+  tokens.adjuster = await signTestToken(ADJUSTER, keys.privateKey);
+  tokens.unknownRole = await signTestToken({...ALICE, role: 'admin'}, keys.privateKey);
+  tokens.noRole = await signTestToken({sub: 'u3', email: 'x@x.com'}, keys.privateKey);
+}, 60_000);
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongo?.stop();
+});
+
+beforeEach(async () => {
+  await ClaimModel.deleteMany({});
+  vi.mocked(assessClaim).mockReset().mockResolvedValue({ok: true, data: AI_RESULT});
+});
+
+const postClaim = (token, body) => request(app).post('/claims').set(bearer(token)).send(body);
+const listClaims = (token, query = {}) => request(app).get('/claims').query(query).set(bearer(token));
+const getClaim = (token, id) => request(app).get(`/claims/${id}`).set(bearer(token));
+
+describe('Claim model', () => {
+  it('requires userId', () => {
+    const error = new ClaimModel({...validClaim(), incidentDate: new Date()}).validateSync();
+
+    expect(error?.errors.userId).toBeDefined();
+  });
+
+  it('declares the {userId, createdAt} index the claimant list uses', () => {
+    const indexes = ClaimModel.schema.indexes().map(([fields]) => fields);
+
+    expect(indexes).toContainEqual({userId: 1, createdAt: -1});
+  });
+});
+
+describe('POST /claims', () => {
+  it('creates a claim with userId from the token and ignores userId in the body', async () => {
+    const res = await postClaim(tokens.alice, validClaim({userId: BOB.sub, status: 'Approved'}));
+
+    expect(res.status).toBe(201);
+    expect(res.body.userId).toBe(ALICE.sub);
+    expect(res.body.status).toBe('Pending');
+    expect(res.body.aiAssessment.riskLevel).toBe('Low');
+
+    const stored = await ClaimModel.find();
+    expect(stored).toHaveLength(1);
+    expect(stored[0].userId).toBe(ALICE.sub);
+    expect(stored[0].status).toBe('Pending');
+    expect(assessClaim).toHaveBeenCalledWith({
+      claimType: 'Auto',
+      incidentDate: '2026-12-20T08:30:00.000Z',
+      description: 'Rear-ended at a red light; the rear bumper is cracked.',
+    });
+  });
+
+  it('stores the description trimmed', async () => {
+    const res = await postClaim(tokens.alice, validClaim({description: '  Window broken.  \n'}));
+
+    expect(res.status).toBe(201);
+    expect(res.body.description).toBe('Window broken.');
+  });
+
+  it('accepts a description of exactly 5000 characters and a date-only incidentDate', async () => {
+    const res = await postClaim(tokens.alice, validClaim({description: 'a'.repeat(5000), incidentDate: '2026-12-20'}));
+
+    expect(res.status).toBe(201);
+    expect(res.body.incidentDate).toBe('2026-12-20T00:00:00.000Z');
+  });
+
+  it.each([
+    ['invalid claimType', {claimType: 'Boat'}],
+    ['whitespace-only description', {description: '  \n\t '}],
+    ['5001-character description', {description: 'a'.repeat(5001)}],
+    ['invalid incidentDate', {incidentDate: 'not-a-date'}],
+    ['impossible incidentDate', {incidentDate: '2026-02-30'}],
+    ['numeric incidentDate', {incidentDate: 1766220000000}],
+    ['missing claimantName', {claimantName: undefined}],
+    ['blank policyNumber', {policyNumber: '   '}],
+  ])('returns 400 and never calls the AI for: %s', async (_label, overrides) => {
+    const res = await postClaim(tokens.alice, validClaim(overrides));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual(expect.any(String));
+    expect(assessClaim).not.toHaveBeenCalled();
+    expect(await ClaimModel.countDocuments()).toBe(0);
+  });
+
+  it('returns 400 for a missing body', async () => {
+    const res = await request(app).post('/claims').set(bearer(tokens.alice));
+
+    expect(res.status).toBe(400);
+    expect(assessClaim).not.toHaveBeenCalled();
+  });
+
+  it('accepts a claim without documentKey', async () => {
+    const res = await postClaim(tokens.alice, validClaim({documentKey: undefined}));
+
+    expect(res.status).toBe(201);
+    expect(res.body.documentKey).toBeUndefined();
+  });
+
+  it('accepts a documentKey under the caller prefix', async () => {
+    const res = await postClaim(tokens.alice, validClaim());
+
+    expect(res.status).toBe(201);
+    expect(res.body.documentKey).toBe(ALICE_DOCUMENT_KEY);
+  });
+
+  it.each([
+    ['another user prefix', 'claims/u2/0b5e3c2a-photo.png'],
+    ['a prefix that only starts with the user id', 'claims/u12/0b5e3c2a-photo.png'],
+    ['a path that climbs out of the prefix', 'claims/u1/../u2/0b5e3c2a-photo.png'],
+    ['a nested path', 'claims/u1/sub/photo.png'],
+    ['a dot-only name', 'claims/u1/..'],
+    ['no prefix', 'photo.png'],
+    ['an empty string', ''],
+  ])('returns 400 for a documentKey with %s', async (_label, documentKey) => {
+    const res = await postClaim(tokens.alice, validClaim({documentKey}));
+
+    expect(res.status).toBe(400);
+    expect(assessClaim).not.toHaveBeenCalled();
+    expect(await ClaimModel.countDocuments()).toBe(0);
+  });
+
+  it('returns 403 when an adjuster creates a claim', async () => {
+    const res = await postClaim(tokens.adjuster, validClaim());
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({error: 'Forbidden'});
+    expect(assessClaim).not.toHaveBeenCalled();
+    expect(await ClaimModel.countDocuments()).toBe(0);
+  });
+
+  it('still saves the claim when the AI is unavailable', async () => {
+    vi.mocked(assessClaim).mockResolvedValue({ok: false, error: {code: 'AI_CONFIG', message: 'AI service is not configured.'}});
+
+    const res = await postClaim(tokens.alice, validClaim());
+
+    expect(res.status).toBe(201);
+    expect(res.body.aiMessage).toBe('AI service is not configured.');
+    expect(await ClaimModel.countDocuments()).toBe(1);
+  });
+});
+
+describe('GET /claims', () => {
+  it('claimant list returns only own claims, newest first', async () => {
+    await seedClaim({userId: ALICE.sub, description: 'older', createdAt: new Date('2026-12-01')});
+    await seedClaim({userId: BOB.sub, description: 'bob', createdAt: new Date('2026-12-02')});
+    await seedClaim({userId: ALICE.sub, description: 'newer', createdAt: new Date('2026-12-03')});
+
+    const res = await listClaims(tokens.alice);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((claim) => claim.description)).toEqual(['newer', 'older']);
+  });
+
+  it('adjuster list returns all claims and filters by status and riskLevel', async () => {
+    await seedClaim({description: 'pending-low', status: 'Pending', aiAssessment: {riskLevel: 'Low'}, createdAt: new Date('2026-12-01')});
+    await seedClaim({userId: BOB.sub, description: 'review-high', status: 'In review', aiAssessment: {riskLevel: 'High'}, createdAt: new Date('2026-12-02')});
+    await seedClaim({description: 'pending-high', status: 'Pending', aiAssessment: {riskLevel: 'High'}, createdAt: new Date('2026-12-03')});
+
+    const descriptions = async (query) => (await listClaims(tokens.adjuster, query)).body.map((claim) => claim.description);
+
+    expect(await descriptions()).toEqual(['pending-high', 'review-high', 'pending-low']);
+    expect(await descriptions({status: 'Pending'})).toEqual(['pending-high', 'pending-low']);
+    expect(await descriptions({status: 'In review'})).toEqual(['review-high']);
+    expect(await descriptions({riskLevel: 'High'})).toEqual(['pending-high', 'review-high']);
+    expect(await descriptions({status: 'Pending', riskLevel: 'High'})).toEqual(['pending-high']);
+  });
+
+  it('claimant filters apply only within their own claims', async () => {
+    await seedClaim({description: 'mine', status: 'Pending'});
+    await seedClaim({userId: BOB.sub, description: 'bob', status: 'Pending'});
+
+    const res = await listClaims(tokens.alice, {status: 'Pending'});
+
+    expect(res.body.map((claim) => claim.description)).toEqual(['mine']);
+  });
+
+  it.each([
+    ['an unknown status', {status: 'Closed'}],
+    ['an unknown riskLevel', {riskLevel: 'Extreme'}],
+  ])('rejects %s with 400', async (_label, query) => {
+    const res = await listClaims(tokens.adjuster, query);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual(expect.any(String));
+  });
+
+  it('list defaults to 50 and rejects limit=101 with 400', async () => {
+    const base = new Date('2026-12-01T00:00:00Z').getTime();
+    await ClaimModel.insertMany(
+      Array.from({length: 55}, (_, i) => ({...validClaim(), userId: ALICE.sub, description: `claim ${i}`, createdAt: new Date(base + i * 1000)})),
+    );
+
+    const byDefault = await listClaims(tokens.alice);
+    expect(byDefault.status).toBe(200);
+    expect(byDefault.body).toHaveLength(50);
+    expect(byDefault.body[0].description).toBe('claim 54');
+
+    expect((await listClaims(tokens.alice, {limit: 2})).body.map((claim) => claim.description)).toEqual(['claim 54', 'claim 53']);
+    expect((await listClaims(tokens.alice, {limit: 100})).body).toHaveLength(55);
+    expect((await listClaims(tokens.alice, {limit: 101})).status).toBe(400);
+  });
+
+  it.each(['0', '-1', '2.5', 'abc', ''])('rejects limit=%j with 400', async (limit) => {
+    const res = await listClaims(tokens.alice, {limit});
+
+    expect(res.status).toBe(400);
+  });
+
+  it.each([
+    ['an unknown role', 'unknownRole'],
+    ['no role claim', 'noRole'],
+  ])('returns 403 for a valid token with %s', async (_label, tokenName) => {
+    await seedClaim();
+
+    const res = await listClaims(tokens[tokenName]);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({error: 'Forbidden'});
+  });
+});
+
+describe('GET /claims/:id', () => {
+  it('get returns 404 for another user claim, 200 for own, 200 for adjuster', async () => {
+    const claim = await seedClaim({userId: ALICE.sub});
+    const id = claim._id.toString();
+
+    const asBob = await getClaim(tokens.bob, id);
+    expect(asBob.status).toBe(404);
+    expect(asBob.body).toEqual(NOT_FOUND);
+
+    const asOwner = await getClaim(tokens.alice, id);
+    expect(asOwner.status).toBe(200);
+    expect(asOwner.body._id).toBe(id);
+
+    const asAdjuster = await getClaim(tokens.adjuster, id);
+    expect(asAdjuster.status).toBe(200);
+    expect(asAdjuster.body._id).toBe(id);
+  });
+
+  it.each(['alice', 'adjuster'])('get returns 404 for the malformed id "abc" (as %s)', async (tokenName) => {
+    const res = await getClaim(tokens[tokenName], 'abc');
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(NOT_FOUND);
+  });
+
+  it('get returns 404 for a well-formed id that does not exist', async () => {
+    const res = await getClaim(tokens.adjuster, new mongoose.Types.ObjectId().toString());
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(NOT_FOUND);
+  });
+
+  it('returns 403 for a valid token with an unknown role', async () => {
+    const claim = await seedClaim();
+
+    const res = await getClaim(tokens.unknownRole, claim._id.toString());
+
+    expect(res.status).toBe(403);
+  });
+});
