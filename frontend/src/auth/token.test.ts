@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {getUserFromToken} from './token';
+import {getUserFromToken, loginPathFor} from './token';
 
 // Builds a token-shaped string. Only the payload matters: the browser never verifies the
 // signature (the gateway and services do), it only reads who is signed in.
@@ -37,5 +37,13 @@ describe('getUserFromToken', () => {
 
   it('decodes non-ASCII characters in the payload', () => {
     expect(getUserFromToken(tokenWith({sub: 'u1', email: 'dana@exämple.com', role: 'claimant'}))?.email).toBe('dana@exämple.com');
+  });
+});
+
+describe('loginPathFor', () => {
+  it('loginPathFor("adjuster") is "/staff/login"; "claimant" and null give "/login"', () => {
+    expect(loginPathFor('adjuster')).toBe('/staff/login');
+    expect(loginPathFor('claimant')).toBe('/login');
+    expect(loginPathFor(null)).toBe('/login');
   });
 });

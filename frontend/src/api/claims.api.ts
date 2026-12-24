@@ -9,8 +9,15 @@ const authHeaders = (token: string) => ({
 
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
 
-export const getClaims = async (token: string) => {
-  const response = await http.get('/claims', authHeaders(token));
+export interface ClaimFilters {
+  status?: string;
+  riskLevel?: string;
+}
+
+// Only filters that are set become query parameters, so "All" sends none.
+export const getClaims = async (token: string, filters: ClaimFilters = {}) => {
+  const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+  const response = await http.get('/claims', {...authHeaders(token), params});
   return response.data;
 };
 

@@ -1,7 +1,7 @@
 import {useEffect, useState, type ChangeEvent, type ComponentProps} from 'react';
 import FormField from '../components/FormField';
 import {ClaimStatus, ClaimType, type Claim, type DescriptionHints} from '../types';
-import {useNavigate} from 'react-router-dom';
+import {Navigate, useNavigate} from 'react-router-dom';
 import FileInput from '../components/FileInput';
 import {isUnauthenticatedError, useClaimsApi} from '../api/useClaimsApi';
 import {useContext} from 'react';
@@ -162,6 +162,9 @@ const NewClaim = () => {
       setIsSubmitting(false);
     }
   };
+
+  // Only customers file claims (the server refuses adjusters with 403).
+  if (currentUser?.role === 'adjuster') return <Navigate to='/claims' replace />;
 
   return (
     <main className='new-claim-page'>

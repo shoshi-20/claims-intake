@@ -15,3 +15,9 @@ describe('allowedNextStatuses', () => {
     expect(allowedNextStatuses('Pending')).toEqual(['In review']);
   });
 });
+
+describe('allowedNextStatuses for unknown input', () => {
+  it.each(['Closed', '', 'constructor', 'In Review'])('allowedNextStatuses returns [] for an unknown status (%j)', (status) => {
+    expect(allowedNextStatuses(status)).toEqual([]);
+  });
+});

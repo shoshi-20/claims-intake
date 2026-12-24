@@ -35,3 +35,7 @@ export const getUserFromToken = (token: string): TokenUser | null => {
     return null;
   }
 };
+
+// Where a signed-out user belongs: an adjuster back to the staff sign-in, anyone else to the
+// customer one. Used by sign-out and when a session expires.
+export const loginPathFor = (role: Role | null): string => (role === 'adjuster' ? '/staff/login' : '/login');

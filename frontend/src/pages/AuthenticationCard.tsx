@@ -5,9 +5,17 @@ import {useContext, useState} from 'react';
 import {AuthContext} from '../context';
 import {getErrorMessage} from '../api/http';
 
+type AuthAction = 'login' | 'register' | 'staff-login';
+
 interface AuthenticationCardProps {
-  action: 'login' | 'register';
+  action: AuthAction;
 }
+
+const SUBTITLES: Record<AuthAction, string> = {
+  login: 'Sign in to your account',
+  register: 'Create a new account',
+  'staff-login': 'Staff sign in',
+};
 
 const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
   const navigate = useNavigate();
@@ -18,7 +26,7 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
 
   const handleLogin = async () => {
     try {
-      await login(email, password);
+      await login(email, password, action === 'staff-login' ? 'staff' : 'customer');
       navigate('/claims');
     } catch (err) {
       setError(getErrorMessage(err, 'Login failed. Please try again.'));
@@ -33,21 +41,22 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
       setError(getErrorMessage(err, 'Registration failed. Please try again.'));
     }
   };
+
   const handleSubmit: NonNullable<React.ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
     setError('');
-    if (action === 'login') {
-      await handleLogin();
+    if (action === 'register') {
+      await handleRegister();
       return;
     }
-    await handleRegister();
+    await handleLogin();
   };
 
   return (
     <main className='auth-page'>
       <form className='auth-card' onSubmit={handleSubmit}>
         <h1 className='auth-title'>Claims Intake</h1>
-        <p className='auth-subtitle'>{action === 'login' ? 'Sign in to your account' : 'Create a new account'}</p>
+        <p className='auth-subtitle'>{SUBTITLES[action]}</p>
         <FormField label='Email' type='email' value={email} onChange={(e) => setEmail(e.target.value)} />
         <FormField label='Password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} />
         {error ? (
@@ -56,19 +65,28 @@ const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
           </p>
         ) : null}
         <button type='submit' className='btn btn-primary auth-action'>
-          {action === 'login' ? 'Login' : 'Register'}
+          {action === 'register' ? 'Register' : 'Login'}
         </button>
-        <p className='auth-link-row'>
-          {action === 'login' ? (
-            <>
+        {action === 'login' ? (
+          <>
+            <p className='auth-link-row'>
               Don't have an account? <Link to='/register'>Register</Link>
-            </>
-          ) : (
-            <>
-              Already have an account? <Link to='/login'>Login</Link>
-            </>
-          )}
-        </p>
+            </p>
+            <p className='auth-link-row'>
+              Staff member? <Link to='/staff/login'>Staff sign in</Link>
+            </p>
+          </>
+        ) : null}
+        {action === 'register' ? (
+          <p className='auth-link-row'>
+            Already have an account? <Link to='/login'>Login</Link>
+          </p>
+        ) : null}
+        {action === 'staff-login' ? (
+          <p className='auth-link-row'>
+            Not staff? <Link to='/login'>Customer sign in</Link>
+          </p>
+        ) : null}
       </form>
     </main>
   );

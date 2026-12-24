@@ -554,3 +554,9 @@
   color: var(--color-danger-text);
   font-size: 0.93rem;
 }
+
+.claims-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
