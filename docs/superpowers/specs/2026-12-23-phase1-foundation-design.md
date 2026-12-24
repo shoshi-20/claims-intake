@@ -162,7 +162,7 @@ JWKS is the choice, using the `jose` library, which both signs RS256 tokens and 
 - **S3 uploads:** key becomes `claims/{userId}/{uuid}-{sanitizedFileName}`. Allowed types are PDF, JPEG and PNG. `createClaim` rejects any `documentKey` that does not start with the caller's own prefix.
 - **Auth hardening:** one generic message, "Invalid email or password". Email format is validated and passwords need at least 8 characters. A dummy bcrypt comparison runs when the account doesn't exist, so response timing matches.
 - **AI input:** validate `claimType` and `incidentDate` and cap `description` length **before** any AI call. User-supplied values move out of the system prompt into the user message. Read `OPENAI_MODEL` lazily at call time so `dotenv` ordering no longer matters.
-- **Request tracing:** the gateway adds an `X-Request-Id` header and the services log it.
+- **Request tracing:** the gateway adds an `X-Request-Id` header and forwards it to the services. Logging it in the services is left for a later phase, with a standard structured-logging setup instead of ad-hoc console output.
 - **Cleanup:** remove the token `console.log` and the `debugger` statement, and restrict CORS to the frontend origin at the gateway.
 - **Scope addition to flag:** the document-url endpoint and `statusHistory` are small additions beyond the original list. An adjuster who cannot open the document makes the view weak, and `statusHistory` is a cheap audit trail. Both can be dropped if time gets tight.
 

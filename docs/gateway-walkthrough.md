@@ -6,7 +6,7 @@ The gateway (`gateway/`) is a small Express service and the only backend address
 
 Every request passes these steps in order. A step that answers stops the request there.
 
-1. **Request id.** The gateway keeps a well-formed `X-Request-Id` from the caller or creates a UUID. It sends the id to the service and returns it on the response, so one id follows a request through every log.
+1. **Request id.** The gateway keeps a well-formed `X-Request-Id` from the caller or creates a UUID. It sends the id to the service and returns it on the response. The services do not log it yet; structured logging that uses the id to follow a request across services is planned for a later phase.
 2. **Security headers and CORS.** `helmet` adds headers such as `X-Content-Type-Options: nosniff`. CORS allows only the frontend origin (`CORS_ORIGIN`). Preflight `OPTIONS` requests are answered here.
 3. **`GET /health`** is answered by the gateway itself.
 4. **Unknown paths get 404.** Only `/auth/*` (user-service) and `/claims/*` (claims-service) are routed. Anything else, including user-service's `/.well-known/jwks.json`, is 404.
