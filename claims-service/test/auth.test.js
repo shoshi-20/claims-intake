@@ -62,6 +62,24 @@ describe('createAuthenticate', () => {
     expect(res.body).toEqual({id: 'u1', email: 'c@x.com', role: 'claimant'});
   });
 
+  it.each([
+    ['missing', {}],
+    ['empty', {sub: ''}],
+    ['not a string', {sub: 123}],
+  ])('returns 401 for a correctly signed token whose sub is %s', async (_label, subject) => {
+    const token = await new SignJWT({email: 'c@x.com', role: 'claimant', ...subject})
+      .setProtectedHeader({alg: 'RS256'})
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime('1h')
+      .sign(keys.privateKey);
+
+    const res = await request(appWith(testAuthenticate(keys.publicKey))).get('/whoami').set(bearer(token));
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({error: 'Invalid token'});
+  });
+
   it('returns 401 for: no header, HS256 token, token signed by another key, expired token, wrong audience, tampered payload', async () => {
     const app = appWith(testAuthenticate(keys.publicKey));
     const now = Math.floor(Date.now() / 1000);

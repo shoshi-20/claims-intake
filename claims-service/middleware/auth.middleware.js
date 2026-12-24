@@ -32,6 +32,12 @@ export const createAuthenticate = ({getKey, issuer, audience}) => {
       return res.status(401).json({error: 'Invalid token'});
     }
 
+    // Every ownership check uses the user id, so a token that names no user is not accepted,
+    // even when its signature is valid. A missing or unknown role is left to requireRole (403).
+    if (typeof payload.sub !== 'string' || payload.sub === '') {
+      return res.status(401).json({error: 'Invalid token'});
+    }
+
     req.user = {id: payload.sub, email: payload.email, role: payload.role};
     next();
   };
