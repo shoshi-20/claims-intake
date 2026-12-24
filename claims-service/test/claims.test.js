@@ -70,10 +70,10 @@ const listClaims = (token, query = {}) => request(app).get('/claims').query(quer
 const getClaim = (token, id) => request(app).get(`/claims/${id}`).set(bearer(token));
 
 describe('Claim model', () => {
-  it('requires userId', () => {
-    const error = new ClaimModel({...validClaim(), incidentDate: new Date()}).validateSync();
+  it('requires userId', async () => {
+    const error = await new ClaimModel({...validClaim(), incidentDate: new Date()}).validate().catch((err) => err);
 
-    expect(error?.errors.userId).toBeDefined();
+    expect(error?.errors?.userId).toBeDefined();
   });
 
   it('declares the {userId, createdAt} index the claimant list uses', () => {
