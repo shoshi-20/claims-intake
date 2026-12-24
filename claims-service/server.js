@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import claimsRoutes from './routes/claims.route.js';
 import {authenticate as authenticateFromEnv} from './middleware/auth.middleware.js';
 
@@ -8,7 +7,7 @@ import {authenticate as authenticateFromEnv} from './middleware/auth.middleware.
 export const createApp = ({authenticate = authenticateFromEnv} = {}) => {
   const app = express();
 
-  app.use(cors());
+  // No CORS here: browsers reach this service only through the gateway, which handles it.
   app.use(express.json());
   app.get('/health', (_, res) => res.json({status: 'ok'}));
   app.use(authenticate);

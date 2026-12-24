@@ -36,6 +36,13 @@ const proxyTo = (target, isRoutedHere) =>
     pathFilter: (path) => isRoutedHere(path),
     changeOrigin: true,
     on: {
+      // CORS is decided here, once, for the frontend origin. A service's own CORS headers
+      // (e.g. "Access-Control-Allow-Origin: *") would otherwise replace the gateway's.
+      proxyRes: (proxyRes) => {
+        for (const name of Object.keys(proxyRes.headers)) {
+          if (name.startsWith('access-control-')) delete proxyRes.headers[name];
+        }
+      },
       error: (err, req, res) => {
         console.error(`Proxy to ${target} failed for ${req.method} ${req.url}: ${err.message}`);
         if (res.headersSent) return res.end();

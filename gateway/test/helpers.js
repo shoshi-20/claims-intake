@@ -7,7 +7,8 @@ export const ALLOWED_ORIGIN = 'http://localhost:8080';
 
 // A tiny HTTP server standing in for a service. It records every request it receives and
 // answers with JSON; a path ending in /missing gets a 404 so error pass-through can be checked.
-export const startStub = async (name) => {
+// `headers` are added to every response.
+export const startStub = async (name, {headers = {}} = {}) => {
   const calls = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -16,7 +17,7 @@ export const startStub = async (name) => {
     req.on('end', () => {
       calls.push({method: req.method, url: req.url, headers: req.headers, body});
       const missing = req.url.endsWith('/missing');
-      res.writeHead(missing ? 404 : 200, {'Content-Type': 'application/json'});
+      res.writeHead(missing ? 404 : 200, {'Content-Type': 'application/json', ...headers});
       res.end(JSON.stringify(missing ? {error: 'Claim not found'} : {service: name, received: body}));
     });
   });

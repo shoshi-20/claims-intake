@@ -231,6 +231,23 @@ describe('gateway', () => {
       expect(proxied.headers['x-content-type-options']).toBe('nosniff');
     });
 
+    it('ignores CORS headers sent by a service, so only the gateway decides', async () => {
+      // What a service using cors() with its defaults sends on every response.
+      const permissive = await startStub('claims-service', {
+        headers: {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Credentials': 'true'},
+      });
+      const gateway = buildApp({claimsServiceUrl: permissive.url});
+
+      const fromOther = await request(gateway).get('/claims').set('Authorization', `Bearer ${token}`).set('Origin', 'https://evil.example');
+      const fromFrontend = await request(gateway).get('/claims').set('Authorization', `Bearer ${token}`).set('Origin', ALLOWED_ORIGIN);
+      await permissive.close();
+
+      expect(fromOther.status).toBe(200);
+      expect(fromOther.headers['access-control-allow-origin']).toBeUndefined();
+      expect(fromOther.headers['access-control-allow-credentials']).toBeUndefined();
+      expect(fromFrontend.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
+    });
+
     it('answers a CORS preflight without a token and without proxying', async () => {
       const res = await request(app)
         .options('/claims')

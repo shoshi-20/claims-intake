@@ -230,6 +230,12 @@ describe('default authenticate built from the environment', () => {
 });
 
 describe('createApp', () => {
+  it('sends no CORS headers: browsers reach it only through the gateway', async () => {
+    const res = await request(createApp()).get('/health').set('Origin', 'https://evil.example');
+
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('GET /health stays public and createApp does not connect to a database', async () => {
     const connect = vi.spyOn(mongoose, 'connect');
 
