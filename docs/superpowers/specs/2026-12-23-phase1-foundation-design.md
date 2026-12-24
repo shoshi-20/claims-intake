@@ -176,7 +176,7 @@ JWKS is the choice, using the `jose` library, which both signs RS256 tokens and 
 - The AI service and S3 are always mocked. Tests never call OpenAI or AWS, so they are free and need no secrets in CI.
 
 **Docker**
-- Base image `node:20-slim` (matches CI's Node 20 and avoids native-module trouble with `bcrypt`).
+- Base image `node:22-slim` (matches CI's Node 22 and avoids native-module trouble with `bcrypt`). Node 22 is the current LTS; Node 20 reached end of life in April 2026.
 - Containers run as the non-root `node` user, and install with `npm ci --omit=dev`.
 - Compose healthchecks make services wait for their databases and for `user-service`. This matters because claims-service exits when Mongo is not reachable.
 - The frontend is built and served as static files by nginx in compose. `VITE_API_URL` is set at build time. `npm run dev` stays available for development.

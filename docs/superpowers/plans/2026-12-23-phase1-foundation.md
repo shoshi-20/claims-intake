@@ -6,7 +6,7 @@
 
 **Architecture:** `user-service` signs RS256 tokens and serves its public key as JWKS. The gateway and claims-service verify tokens with that public key. The gateway authenticates, rate limits and routes, and makes no role decisions. claims-service enforces ownership, roles and status transitions. The frontend talks only to the gateway.
 
-**Tech Stack:** Node 20, Express 5, ES modules, `jose`, `zod`, `http-proxy-middleware`, `express-rate-limit`, `helmet`, Vitest + `supertest` + `mongodb-memory-server`, React 19 + TypeScript + Vite, Docker Compose.
+**Tech Stack:** Node 22, Express 5, ES modules, `jose`, `zod`, `http-proxy-middleware`, `express-rate-limit`, `helmet`, Vitest + `supertest` + `mongodb-memory-server`, React 19 + TypeScript + Vite, Docker Compose.
 
 **Spec:** `docs/superpowers/specs/2026-12-23-phase1-foundation-design.md`
 
@@ -23,7 +23,7 @@
 - Allowed upload types: `application/pdf`, `image/jpeg`, `image/png`. Object key: `claims/{userId}/{uuid}-{sanitizedFileName}`. Presigned download URL lifetime: 300 seconds.
 - Legal status transitions: `Pending → In review`, `In review → Approved`, `In review → Rejected`. Illegal transition returns 409. Status values: `Pending`, `In review`, `Approved`, `Rejected`.
 - Rate limits: login and staff-login 10 per 15 minutes per IP (one shared counter); register 5 per hour per IP; `check-description` 30 per minute per user; all other `/claims` routes 100 per minute per user. Over the limit returns 429.
-- Docker: `node:20-slim`, non-root `node` user, `npm ci --omit=dev`. In compose only the gateway and frontend publish ports.
+- Docker: `node:22-slim`, non-root `node` user, `npm ci --omit=dev`. In compose only the gateway and frontend publish ports.
 - Frontend: reuse existing classes and CSS only. No new theme and no UI library.
 - Tests never call OpenAI or AWS.
 
@@ -357,7 +357,7 @@ it('allowedNextStatuses returns [] for an unknown status')
 **Interfaces:**
 - Produces: compose services `postgres` (`postgres:16`, `user-service/db/init.sql` mounted into `/docker-entrypoint-initdb.d`, `pg_isready` healthcheck), `mongo` (`mongo:7`, ping healthcheck), `user-service`, `claims-service`, `gateway` (`3000:3000`), `frontend` (nginx on `8080:80`, `VITE_API_URL=http://localhost:3000` as a build arg, `try_files $uri /index.html` for the SPA). Gateway `CORS_ORIGIN=http://localhost:8080`. Only `gateway` and `frontend` have `ports`. Healthchecks for node services use `node -e "fetch('http://localhost:PORT/health')..."` (no curl in slim). `depends_on` uses `condition: service_healthy`.
 
-- [ ] **Step 1:** Write the Dockerfiles (`node:20-slim`, `npm ci --omit=dev`, `USER node`) and `docker-compose.yml`.
+- [ ] **Step 1:** Write the Dockerfiles (`node:22-slim`, `npm ci --omit=dev`, `USER node`) and `docker-compose.yml`.
 - [ ] **Step 2:** Run `docker compose --env-file .env.example config`. Expected: valid config, no errors.
 - [ ] **Step 3:** Run `node scripts/generate-keys.mjs`, copy the output and your OpenAI/AWS values into `.env`, then `docker compose up --build -d`. Expected: all services healthy (`docker compose ps`).
 - [ ] **Step 4:** Verify the done-when points with curl:
