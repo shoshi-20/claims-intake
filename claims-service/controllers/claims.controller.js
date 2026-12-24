@@ -4,6 +4,7 @@ import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.
 import {isLegalTransition} from '../services/claimStatus.js';
 import {createDownloadUrl, createUploadUrl} from '../services/storage.service.js';
 import {
+  checkDescriptionSchema,
   createClaimSchema,
   firstIssueMessage,
   isOwnDocumentKey,
@@ -68,28 +69,24 @@ const createClaim = async (req, res) => {
 };
 
 const checkDescription = async (req, res) => {
-  try {
-    const {description, claimType, incidentDate} = req.body;
-    if (!description || !claimType) {
-      return res.status(400).json({error: 'description and claimType are required'});
-    }
+  // Validated before the AI call, with the same rules as createClaim.
+  const parsed = checkDescriptionSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
 
-    const hintsResult = await checkDescriptionCompleteness(description, claimType, incidentDate);
-    if (hintsResult.ok) {
-      return res.json({...hintsResult.data, aiAvailable: true});
-    }
-
-    return res.json({
-      completeness: 0,
-      missing: [],
-      suggestions: ['AI hints are temporarily unavailable. You can still submit your claim.'],
-      isReadyToSubmit: false,
-      aiAvailable: false,
-      message: hintsResult.error.message,
-    });
-  } catch (err) {
-    res.status(500).json({error: `Server error: ${err.message}`});
+  const {description, claimType, incidentDate} = parsed.data;
+  const hintsResult = await checkDescriptionCompleteness(description, claimType, incidentDate?.toISOString());
+  if (hintsResult.ok) {
+    return res.json({...hintsResult.data, aiAvailable: true});
   }
+
+  return res.json({
+    completeness: 0,
+    missing: [],
+    suggestions: ['AI hints are temporarily unavailable. You can still submit your claim.'],
+    isReadyToSubmit: false,
+    aiAvailable: false,
+    message: hintsResult.error.message,
+  });
 };
 
 const getClaimById = async (req, res) => {

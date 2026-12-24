@@ -22,7 +22,7 @@ router.use(requireRole(Roles.Claimant, Roles.Adjuster));
 router.get('/', getClaims);
 router.post('/', requireRole(Roles.Claimant), createClaim);
 router.post('/upload-url', requireRole(Roles.Claimant), getUploadUrl);
-router.post('/check-description', checkDescription);
+router.post('/check-description', requireRole(Roles.Claimant), checkDescription);
 router.get('/:id', getClaimById);
 router.get('/:id/document-url', getDocumentUrl);
 router.patch('/:id/status', requireRole(Roles.Adjuster), updateStatus);

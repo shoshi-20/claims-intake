@@ -44,6 +44,17 @@ export const createClaimSchema = z.object(
   {error: 'Request body must be a JSON object'},
 );
 
+// The live hints while the customer types: the same rules as createClaim, so nothing reaches
+// the AI that createClaim would reject. The date is optional, as it was before.
+export const checkDescriptionSchema = z.object(
+  {
+    description,
+    claimType,
+    incidentDate: incidentDate.optional(),
+  },
+  {error: 'Request body must be a JSON object'},
+);
+
 // Query strings arrive as text, so `limit` is converted to a number before the range check.
 export const listQuerySchema = z.object({
   status: z.enum(Object.values(ClaimStatus), {error: `status must be one of: ${oneOf(Object.values(ClaimStatus))}`}).optional(),
