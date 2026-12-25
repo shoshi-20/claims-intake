@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import {createRemoteJWKSet} from 'jose';
 import {createApp} from './src/app.js';
 

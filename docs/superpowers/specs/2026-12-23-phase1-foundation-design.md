@@ -122,7 +122,7 @@ Two identity pools in the same service and database:
 - `GET /claims/:id/document-url` returns a short-lived (5 minutes) presigned S3 GET URL so the owner and adjusters can open the uploaded document.
 
 ### 4.4 Network
-In compose, only the gateway and the frontend publish ports. Services and both databases sit on an internal network. Running a service directly with `npm start` stays possible for development.
+In compose, only the gateway and the frontend publish ports. Services and both databases sit on an internal network. The system runs only through docker compose, with a single `.env` file in the repository root as the one place for settings; the test suites run without Docker.
 
 ## 5. Approaches considered
 

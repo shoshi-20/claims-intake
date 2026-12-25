@@ -29,7 +29,7 @@ In production, the gateway's job (routing, token checks, rate limits) is usually
 
 Requirements: Docker Desktop, and Node.js 26 to generate the signing key.
 
-1. **Create `.env`** in the repository root (it is never committed). It holds:
+1. **Create `.env`** in the repository root. It is the only settings file: compose reads it and gives each container just the values it needs. It is never committed. It holds:
    - `POSTGRES_PASSWORD`: the local database password. Use letters and digits only, because it becomes part of a connection URL.
    - `JWT_PRIVATE_KEY`: the key user-service signs tokens with. Generate it with `node scripts/generate-keys.mjs`, which prints the whole `JWT_PRIVATE_KEY="..."` line.
    - `OPENAI_API_KEY`, and optionally `OPENAI_MODEL` (default `gpt-4o-mini`). Without a key, claims are still saved, just without AI assessment and hints.
@@ -47,36 +47,27 @@ Requirements: Docker Desktop, and Node.js 26 to generate the signing key.
    ```
    Then sign in at http://localhost:8080/staff/login. The password goes through your shell history, so use a throwaway local one.
 
-The S3 bucket's CORS configuration must allow `PUT` and `GET` from `http://localhost:8080`, or the browser cannot upload documents to it. Add `http://localhost:5173` as well for the Vite dev server.
+The S3 bucket's CORS configuration must allow `PUT` and `GET` from `http://localhost:8080`, or the browser cannot upload documents to it.
 
 **Start from a fresh database.** This version uses `customers` and `employees` tables, created from `user-service/db/init.sql` the first time the Postgres volume is empty. Data from earlier versions is not migrated. `docker compose down -v` deletes both database volumes for a clean start.
 
-## Local development without Docker
+## Working on the code
 
-Run each part in its own terminal, with Postgres and MongoDB running locally:
+The system runs only through docker compose. After changing a service, rebuild and restart just that one:
 
 ```bash
-cd user-service   && npm install && npm start     # http://localhost:3001
-cd claims-service && npm install && npm start     # http://localhost:3002
-cd gateway        && npm install && npm start     # http://localhost:3000
-cd frontend       && npm install && npm run dev   # http://localhost:5173
+docker compose up --build -d claims-service
+docker compose logs -f claims-service
 ```
 
-Each service reads a `.env` file in its own folder:
-
-| Service | Variables |
-|---|---|
-| `user-service` | `PORT`, `DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE` |
-| `claims-service` | `PORT`, `MONGO_URI`, `JWKS_URL` (user-service's `/.well-known/jwks.json`), `JWT_ISSUER`, `JWT_AUDIENCE`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AWS_REGION`, `AWS_BUCKET_NAME`, and AWS credentials |
-| `gateway` | `PORT`, `USER_SERVICE_URL`, `CLAIMS_SERVICE_URL`, `JWKS_URL`, `JWT_ISSUER`, `JWT_AUDIENCE`, `CORS_ORIGIN` (`http://localhost:5173` for the dev server) |
-| `frontend` | `VITE_API_URL` (the gateway; default `http://localhost:3000`) |
-
-`JWT_ISSUER` and `JWT_AUDIENCE` must be identical in all three backend services.
+`docker compose down` stops everything and keeps the data; `docker compose down -v` also deletes both databases.
 
 ## Tests
 
+The tests run on your machine without Docker and need no `.env`:
+
 ```bash
-npm test   # in user-service, claims-service, gateway or frontend
+npm install && npm test   # in user-service, claims-service, gateway or frontend
 ```
 
 The tests never call OpenAI or AWS. claims-service runs against an in-memory MongoDB, and the gateway is tested against small stub servers.
