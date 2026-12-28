@@ -5,22 +5,22 @@ import {API_URL} from '../config';
 export const http = axios.create({
   baseURL: API_URL,
   headers: {'Content-Type': 'application/json'},
+  withCredentials: true,
 });
 
-// True when the server answered 401: the request was refused because of the token.
+// True when the server answered 401: the request was refused because of the session.
 export const isUnauthorizedError = (error: unknown): boolean => isAxiosError(error) && error.response?.status === 401;
 
 let onUnauthorized: () => void = () => {};
 
-// App registers what to do when the session ends: clear the token and go to the login page.
+// A 401 from these is an answer, not an ended session.
+const OWN_401 = new Set(['/auth/login', '/auth/staff/login', '/auth/me']);
 export const registerUnauthorizedHandler = (handler: () => void): void => {
   onUnauthorized = handler;
 };
 
-// A 401 on a request that carried a token means the token expired or was rejected. A 401 on a
-// login attempt (no token) is just a wrong password, which the login form shows itself.
 http.interceptors.response.use(undefined, (error) => {
-  if (isUnauthorizedError(error) && error.config?.headers?.Authorization) {
+  if (isUnauthorizedError(error) && !OWN_401.has(error.config?.url ?? '')) {
     onUnauthorized();
   }
   return Promise.reject(error);

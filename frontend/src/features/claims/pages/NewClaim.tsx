@@ -1,11 +1,10 @@
 import {useEffect, useState, type ChangeEvent, type ComponentProps} from 'react';
 import FormField from '../../../shared/ui/FormField';
 import {ClaimStatus, ClaimType, type Claim, type DescriptionHints} from '../types';
-import {Navigate, useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router-dom';
 import FileInput from '../components/FileInput';
-import {isUnauthenticatedError, useClaimsApi} from '../useClaimsApi';
-import {useContext} from 'react';
-import {AuthContext} from '../../auth/context';
+import {checkDescriptionCompleteness, createClaim, getUploadUrl} from '../api';
+import {useSession} from '../../auth/useSession';
 import DescriptionHintsPanel from '../components/DescriptionHints';
 import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
 
@@ -14,8 +13,7 @@ const HINT_DEBOUNCE_MS = 800;
 
 const NewClaim = () => {
   const navigate = useNavigate();
-  const {createClaim, getUploadUrl, checkDescriptionCompleteness} = useClaimsApi();
-  const {currentUser} = useContext(AuthContext);
+  const {data: currentUser} = useSession();
 
   const defaultClaim: Claim = {
     _id: '',
@@ -56,11 +54,6 @@ const NewClaim = () => {
           setHints(null);
         }
 
-        if (isUnauthenticatedError(err)) {
-          navigate('/login');
-          return;
-        }
-
         console.error('Failed to check description completeness', err);
       } finally {
         if (!isCancelled) {
@@ -73,7 +66,7 @@ const NewClaim = () => {
       isCancelled = true;
       clearTimeout(timeout);
     };
-  }, [claim.description, claim.claimType, claim.incidentDate, checkDescriptionCompleteness, navigate]);
+  }, [claim.description, claim.claimType, claim.incidentDate]);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>, field: keyof Claim) => {
     if (field === 'documentKey' && e.target instanceof HTMLInputElement && e.target.files) {
@@ -91,22 +84,14 @@ const NewClaim = () => {
   };
 
   const createNewClaim = async (newClaim: Claim) => {
-    try {
-      const response = await createClaim(newClaim);
-      if (response?._id) {
-        navigate('/claims');
-        setClaim(defaultClaim);
-        setDocument(null);
-        setHints(null);
-      } else {
-        setError('The claim could not be saved. Please try again.');
-      }
-    } catch (err) {
-      if (isUnauthenticatedError(err)) {
-        navigate('/login');
-        return;
-      }
-      throw err;
+    const response = await createClaim(newClaim);
+    if (response?._id) {
+      navigate('/claims');
+      setClaim(defaultClaim);
+      setDocument(null);
+      setHints(null);
+    } else {
+      setError('The claim could not be saved. Please try again.');
     }
   };
 
@@ -121,11 +106,6 @@ const NewClaim = () => {
 
     setIsSubmitting(true);
     try {
-      if (!currentUser?.id) {
-        navigate('/login');
-        return;
-      }
-
       if (!document) {
         await createNewClaim(claim);
         return;
@@ -150,10 +130,6 @@ const NewClaim = () => {
       const updatedClaim = {...claim, documentKey: key};
       await createNewClaim(updatedClaim);
     } catch (err) {
-      if (isUnauthenticatedError(err)) {
-        navigate('/login');
-        return;
-      }
       // An expired session is already handled: the app has gone to the login page.
       if (isUnauthorizedError(err)) return;
       setError(getErrorMessage(err, 'The claim could not be submitted. Please try again.'));
@@ -162,9 +138,6 @@ const NewClaim = () => {
       setIsSubmitting(false);
     }
   };
-
-  // Only customers file claims (the server refuses adjusters with 403).
-  if (currentUser?.role === 'adjuster') return <Navigate to='/claims' replace />;
 
   return (
     <main className='new-claim-page'>

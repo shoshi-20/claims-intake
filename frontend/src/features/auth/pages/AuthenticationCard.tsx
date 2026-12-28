@@ -1,8 +1,8 @@
 import {Link, useNavigate} from 'react-router-dom';
 import {register} from '../api';
+import {useLogin} from '../useSession';
 import FormField from '../../../shared/ui/FormField';
-import {useContext, useState} from 'react';
-import {AuthContext} from '../context';
+import {useState} from 'react';
 import {getErrorMessage} from '../../../shared/api/http';
 
 type AuthAction = 'login' | 'register' | 'staff-login';
@@ -19,14 +19,14 @@ const SUBTITLES: Record<AuthAction, string> = {
 
 const AuthenticationCard: React.FC<AuthenticationCardProps> = ({action}) => {
   const navigate = useNavigate();
-  const {login} = useContext(AuthContext);
+  const login = useLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
   const handleLogin = async () => {
     try {
-      await login(email, password, action === 'staff-login' ? 'staff' : 'customer');
+      await login.mutateAsync({email, password, kind: action === 'staff-login' ? 'staff' : 'customer'});
       navigate('/claims');
     } catch (err) {
       setError(getErrorMessage(err, 'Login failed. Please try again.'));

@@ -1,14 +1,13 @@
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {ClaimStatus, type AIRiskLevel, type Claim} from '../types';
 import StatusBadge from '../components/StatusBadge';
 import ClaimCard from '../components/ClaimCard';
 import AIRiskBadge from '../components/AIRiskBadge';
 import AIAssessmentPanel from '../components/AIAssessmentPanel';
-import {isUnauthenticatedError, useClaimsApi} from '../useClaimsApi';
-import type {ClaimFilters} from '../api';
+import {getClaims, getDocumentUrl, updateStatus, type ClaimFilters} from '../api';
 import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
-import {AuthContext} from '../../auth/context';
+import {useLogout, useSession} from '../../auth/useSession';
 import {allowedNextStatuses} from '../status';
 
 const RISK_LEVELS: AIRiskLevel[] = ['Low', 'Medium', 'High'];
@@ -24,8 +23,8 @@ const Claims = () => {
   const [filters, setFilters] = useState<ClaimFilters>({});
   // Bumped to ask for a fresh list without changing the filters.
   const [reloadCount, setReloadCount] = useState(0);
-  const {getClaims, getDocumentUrl, updateStatus} = useClaimsApi();
-  const {currentUser, logout} = useContext(AuthContext);
+  const {data: currentUser} = useSession();
+  const logout = useLogout();
   const isAdjuster = currentUser?.role === 'adjuster';
 
   // Loads the list whenever the filters change or a reload is asked for. If the filters change
@@ -38,10 +37,6 @@ const Claims = () => {
         if (!isCancelled) setClaims(response);
       } catch (err) {
         if (isCancelled) return;
-        if (isUnauthenticatedError(err)) {
-          navigate('/login');
-          return;
-        }
         // An expired session is already handled: the app has gone to the sign-in page.
         if (isUnauthorizedError(err)) return;
         setError(getErrorMessage(err, 'Could not load claims. Please try again.'));
@@ -51,7 +46,7 @@ const Claims = () => {
     return () => {
       isCancelled = true;
     };
-  }, [getClaims, filters, navigate, reloadCount]);
+  }, [filters, reloadCount]);
 
   const changeFilter = (name: keyof ClaimFilters, value: string) => {
     setError('');
@@ -100,11 +95,16 @@ const Claims = () => {
         </a>
         <div className='claims-user'>
           <p className='claims-user-email'>{currentUser?.email ?? 'Unknown user'}</p>
-          <button type='button' className='claims-logout' onClick={logout}>
+          <button type='button' className='claims-logout' onClick={() => logout.mutate()}>
             Sign out
           </button>
         </div>
       </nav>
+      {logout.isError ? (
+        <p className='form-error' role='alert'>
+          {getErrorMessage(logout.error, 'Could not sign out. Please try again.')}
+        </p>
+      ) : null}
       <div className='claims-header'>
         <h1>{isAdjuster ? 'All Claims' : 'My Claims'}</h1>
         {isAdjuster ? null : (

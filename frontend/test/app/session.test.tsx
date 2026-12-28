@@ -1,0 +1,125 @@
+import {screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {focusManager} from '@tanstack/react-query';
+import {afterEach, describe, expect, it} from 'vitest';
+import {fail, ok, renderApp} from '../helpers/renderApp';
+
+const CUSTOMER = {id: 'u1', email: 'alice@x.com', role: 'claimant'};
+const ADJUSTER = {id: 'emp-1', email: 'adj@x.com', role: 'adjuster'};
+
+const path = () => screen.getByTestId('path').textContent;
+const atPath = (expected: string) => waitFor(() => expect(path()).toBe(expected));
+const signedIn = (user: object) => ({'GET /auth/me': ok(user), 'GET /claims': ok([])});
+
+const fillAndSubmit = async (password: string) => {
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Email'), 'alice@x.com');
+  await user.type(screen.getByLabelText('Password'), password);
+  await user.click(screen.getByRole('button', {name: 'Login'}));
+};
+
+afterEach(() => {
+  focusManager.setFocused(undefined);
+});
+
+describe('session', () => {
+  it('a signed-in user who reloads /claims stays there', async () => {
+    renderApp('/claims', signedIn(CUSTOMER));
+
+    expect(await screen.findByText('alice@x.com')).toBeTruthy();
+    expect(path()).toBe('/claims');
+  });
+
+  it('a signed-out visit to /claims lands on /login without requesting claims', async () => {
+    const {sent} = renderApp('/claims', {'GET /auth/me': fail(401)});
+
+    await atPath('/login');
+    expect(sent('GET /claims')).toHaveLength(0);
+  });
+
+  it('signing in opens the claims page and no request has an Authorization header', async () => {
+    const {requests} = renderApp('/login', {'POST /auth/login': ok(CUSTOMER), 'GET /claims': ok([]), 'GET /auth/me': ok(CUSTOMER)});
+
+    await fillAndSubmit('correct-horse');
+
+    await atPath('/claims');
+    expect(await screen.findByText('alice@x.com')).toBeTruthy();
+    for (const request of requests) {
+      expect(request.headers.Authorization).toBeUndefined();
+      expect(request.withCredentials).toBe(true);
+    }
+  });
+
+  it('a wrong password shows the server message and stays on the form', async () => {
+    renderApp('/login', {'POST /auth/login': fail(401, 'Invalid email or password')});
+
+    await fillAndSubmit('nope');
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Invalid email or password');
+    expect(path()).toBe('/login');
+  });
+
+  it('an adjuster visiting /claims/new is sent to /claims', async () => {
+    renderApp('/claims/new', signedIn(ADJUSTER));
+
+    await atPath('/claims');
+  });
+
+  it('an unknown path goes to /claims', async () => {
+    renderApp('/nowhere', signedIn(CUSTOMER));
+
+    await atPath('/claims');
+  });
+
+  it('adjuster logout lands on /staff/login', async () => {
+    renderApp('/claims', {...signedIn(ADJUSTER), 'POST /auth/logout': () => ({status: 204})});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Sign out'}));
+
+    await atPath('/staff/login');
+    expect(screen.queryByText('adj@x.com')).toBeNull();
+  });
+
+  it('a failed logout keeps the user signed in and shows an error', async () => {
+    renderApp('/claims', {...signedIn(CUSTOMER), 'POST /auth/logout': fail(502, 'Service unavailable')});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Sign out'}));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Service unavailable');
+    expect(path()).toBe('/claims');
+    expect(screen.getByText('alice@x.com')).toBeTruthy();
+  });
+
+  it('a 401 on /claims for an adjuster lands on /staff/login', async () => {
+    renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': fail(401, 'Invalid token')});
+
+    await atPath('/staff/login');
+  });
+
+  it('an unreachable /auth/me shows Retry, not the login page, and Retry recovers', async () => {
+    let isDown = true;
+    renderApp('/claims', {'GET /auth/me': () => (isDown ? {status: 503} : {status: 200, data: CUSTOMER}), 'GET /claims': ok([])});
+
+    const retry = await screen.findByRole('button', {name: 'Retry'});
+    expect(path()).toBe('/claims');
+
+    isDown = false;
+    await userEvent.click(retry);
+
+    expect(await screen.findByText('alice@x.com')).toBeTruthy();
+  });
+
+  it('refocusing after another user signed in shows the new user', async () => {
+    let user = CUSTOMER;
+    const {sent} = renderApp('/claims', {'GET /auth/me': () => ({status: 200, data: user}), 'GET /claims': ok([])});
+    await screen.findByText('alice@x.com');
+
+    user = ADJUSTER;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    expect(await screen.findByText('adj@x.com')).toBeTruthy();
+    expect(screen.queryByText('alice@x.com')).toBeNull();
+    await waitFor(() => expect(sent('GET /claims')).toHaveLength(2));
+  });
+});

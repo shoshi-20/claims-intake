@@ -20,4 +20,5 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {files: ['test/**'], rules: {'react-refresh/only-export-components': 'off'}},
 ])

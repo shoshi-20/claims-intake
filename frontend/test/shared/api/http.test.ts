@@ -30,20 +30,20 @@ describe('getErrorMessage', () => {
 });
 
 describe('the 401 handler', () => {
-  it('runs when a request that carried a token gets 401 (the session has ended)', async () => {
+  it('runs when the server rejects the session', async () => {
     const onUnauthorized = vi.fn();
     registerUnauthorizedHandler(onUnauthorized);
 
-    await expect(http.get('/claims', {headers: {Authorization: 'Bearer old-token'}, adapter: answerWith(401)})).rejects.toThrow();
+    await expect(http.get('/claims', {adapter: answerWith(401)})).rejects.toThrow();
 
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it('does not run for a failed login, which has no token and must show its own error', async () => {
+  it.each(['/auth/login', '/auth/staff/login', '/auth/me'])('does not run for %s', async (url) => {
     const onUnauthorized = vi.fn();
     registerUnauthorizedHandler(onUnauthorized);
 
-    await expect(http.post('/auth/login', {}, {adapter: answerWith(401)})).rejects.toThrow();
+    await expect(http.post(url, {}, {adapter: answerWith(401)})).rejects.toThrow();
 
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
@@ -52,7 +52,7 @@ describe('the 401 handler', () => {
     const onUnauthorized = vi.fn();
     registerUnauthorizedHandler(onUnauthorized);
 
-    await expect(http.get('/claims', {headers: {Authorization: 'Bearer t'}, adapter: answerWith(403)})).rejects.toThrow();
+    await expect(http.get('/claims', {adapter: answerWith(403)})).rejects.toThrow();
 
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
