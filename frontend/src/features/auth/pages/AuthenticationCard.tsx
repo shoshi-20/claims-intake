@@ -1,9 +1,9 @@
 import {Link, useNavigate} from 'react-router-dom';
-import {register} from '../api/auth.api';
-import FormField from '../components/FormField';
+import {register} from '../api';
+import FormField from '../../../shared/ui/FormField';
 import {useContext, useState} from 'react';
 import {AuthContext} from '../context';
-import {getErrorMessage} from '../api/http';
+import {getErrorMessage} from '../../../shared/api/http';
 
 type AuthAction = 'login' | 'register' | 'staff-login';
 

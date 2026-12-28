@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {getUserFromToken, loginPathFor} from './token';
+import {getUserFromToken, loginPathFor} from '../../../src/features/auth/token';
 
 // Builds a token-shaped string. Only the payload matters: the browser never verifies the
 // signature (the gateway and services do), it only reads who is signed in.

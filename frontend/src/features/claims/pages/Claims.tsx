@@ -5,11 +5,11 @@ import StatusBadge from '../components/StatusBadge';
 import ClaimCard from '../components/ClaimCard';
 import AIRiskBadge from '../components/AIRiskBadge';
 import AIAssessmentPanel from '../components/AIAssessmentPanel';
-import {isUnauthenticatedError, useClaimsApi} from '../api/useClaimsApi';
-import type {ClaimFilters} from '../api/claims.api';
-import {getErrorMessage, isUnauthorizedError} from '../api/http';
-import {AuthContext} from '../context';
-import {allowedNextStatuses} from '../utils/claimStatus';
+import {isUnauthenticatedError, useClaimsApi} from '../useClaimsApi';
+import type {ClaimFilters} from '../api';
+import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
+import {AuthContext} from '../../auth/context';
+import {allowedNextStatuses} from '../status';
 
 const RISK_LEVELS: AIRiskLevel[] = ['Low', 'Medium', 'High'];
 

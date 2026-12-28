@@ -1,6 +1,6 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import {AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig} from 'axios';
-import {getErrorMessage, http, isUnauthorizedError, registerUnauthorizedHandler} from './http';
+import {getErrorMessage, http, isUnauthorizedError, registerUnauthorizedHandler} from '../../../src/shared/api/http';
 
 const axiosErrorWith = (status: number, data: unknown) => {
   const config = {headers: {}} as InternalAxiosRequestConfig;

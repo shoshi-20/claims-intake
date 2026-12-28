@@ -1,5 +1,5 @@
 import {useCallback, useContext, useMemo} from 'react';
-import {AuthContext} from '../context';
+import {AuthContext} from '../auth/context';
 import {
   checkDescriptionCompleteness as checkDescriptionCompletenessRequest,
   createClaim as createClaimRequest,
@@ -8,8 +8,8 @@ import {
   getUploadUrl as getUploadUrlRequest,
   updateStatus as updateStatusRequest,
   type ClaimFilters,
-} from './claims.api';
-import type {Claim, ClaimType} from '../types';
+} from './api';
+import type {Claim, ClaimType} from './types';
 
 const UNAUTHENTICATED = 'UNAUTHENTICATED';
 

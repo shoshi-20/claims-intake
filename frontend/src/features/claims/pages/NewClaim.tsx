@@ -1,13 +1,13 @@
 import {useEffect, useState, type ChangeEvent, type ComponentProps} from 'react';
-import FormField from '../components/FormField';
+import FormField from '../../../shared/ui/FormField';
 import {ClaimStatus, ClaimType, type Claim, type DescriptionHints} from '../types';
 import {Navigate, useNavigate} from 'react-router-dom';
 import FileInput from '../components/FileInput';
-import {isUnauthenticatedError, useClaimsApi} from '../api/useClaimsApi';
+import {isUnauthenticatedError, useClaimsApi} from '../useClaimsApi';
 import {useContext} from 'react';
-import {AuthContext} from '../context';
+import {AuthContext} from '../../auth/context';
 import DescriptionHintsPanel from '../components/DescriptionHints';
-import {getErrorMessage, isUnauthorizedError} from '../api/http';
+import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
 
 const MIN_HINT_CHARACTERS = 50;
 const HINT_DEBOUNCE_MS = 800;

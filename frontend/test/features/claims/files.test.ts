@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {ACCEPTED_FILE_TYPES, FILE_TYPE_ERROR, FILE_TYPE_NAMES, isAllowedFile} from './files';
+import {ACCEPTED_FILE_TYPES, FILE_TYPE_ERROR, FILE_TYPE_NAMES, isAllowedFile} from '../../../src/features/claims/files';
 
 describe('isAllowedFile', () => {
   it('isAllowedFile accepts pdf, jpeg, png and rejects text/html', () => {

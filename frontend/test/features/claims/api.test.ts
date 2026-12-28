@@ -1,6 +1,6 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
-import {http} from './http';
-import {getClaims, updateStatus} from './claims.api';
+import {http} from '../../../src/shared/api/http';
+import {getClaims, updateStatus} from '../../../src/features/claims/api';
 
 afterEach(() => {
   vi.restoreAllMocks();

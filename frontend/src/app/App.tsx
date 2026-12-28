@@ -1,13 +1,13 @@
 import {Routes, Route, useNavigate} from 'react-router-dom';
-import './App.css';
-import Claims from './pages/Claims';
-import NewClaim from './pages/NewClaim';
-import AuthenticationCard from './pages/AuthenticationCard';
+import './App.tsx';
+import Claims from '../features/claims/pages/Claims';
+import NewClaim from '../features/claims/pages/NewClaim';
+import AuthenticationCard from '../features/auth/pages/AuthenticationCard';
 import {useCallback, useEffect, useState} from 'react';
-import {AuthContext, type LoginKind} from './context';
-import {login as loginRequest, staffLogin as staffLoginRequest} from './api/auth.api';
-import {registerUnauthorizedHandler} from './api/http';
-import {getUserFromToken, loginPathFor} from './auth/token';
+import {AuthContext, type LoginKind} from '../features/auth/context';
+import {login as loginRequest, staffLogin as staffLoginRequest} from '../features/auth/api';
+import {registerUnauthorizedHandler} from '../shared/api/http';
+import {getUserFromToken, loginPathFor} from '../features/auth/token';
 
 function App() {
   const navigate = useNavigate();

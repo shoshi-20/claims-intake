@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {allowedNextStatuses} from './claimStatus';
+import {allowedNextStatuses} from '../../../src/features/claims/status';
 
 describe('allowedNextStatuses', () => {
   it('allowedNextStatuses matches the backend table', () => {

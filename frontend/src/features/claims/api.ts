@@ -1,5 +1,5 @@
-import {http} from './http';
-import type {Claim, ClaimType, DescriptionHints} from '../types';
+import {http} from '../../shared/api/http';
+import type {Claim, ClaimType, DescriptionHints} from './types';
 
 const authHeaders = (token: string) => ({
   headers: {

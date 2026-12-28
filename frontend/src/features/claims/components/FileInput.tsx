@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ACCEPTED_FILE_TYPES, FILE_TYPE_ERROR, FILE_TYPE_NAMES, isAllowedFile} from '../utils/files';
+import {ACCEPTED_FILE_TYPES, FILE_TYPE_ERROR, FILE_TYPE_NAMES, isAllowedFile} from '../files';
 
 interface IFileInput {
   file: File | null;

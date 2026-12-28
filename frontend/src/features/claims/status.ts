@@ -1,4 +1,4 @@
-import {ClaimStatus} from '../types';
+import {ClaimStatus} from './types';
 
 // The same workflow table as claims-service (services/claimStatus.js). The frontend uses it only
 // to offer the allowed choices; the service enforces it.

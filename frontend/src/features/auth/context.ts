@@ -1,5 +1,5 @@
 import {createContext} from 'react';
-import type {TokenUser} from './auth/token';
+import type {TokenUser} from './token';
 
 // Who is signed in, read from the token: id, email and role ('claimant' or 'adjuster').
 export type AuthUser = TokenUser;
