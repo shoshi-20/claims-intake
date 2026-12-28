@@ -56,3 +56,6 @@ export const renderApp = (path: string, handlers: Record<string, Handler>) => {
   const sent = (key: string) => requests.filter((config) => `${config.method?.toUpperCase()} ${config.url}` === key);
   return {requests, sent, client};
 };
+
+export const pageOf = (items: unknown[], total = items.length, page = 1) => ({items, total, page, pageSize: 20});
+export const STATS = ok({total: 0, approved: 0, pending: 0});

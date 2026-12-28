@@ -201,7 +201,7 @@ describe('GET /claims', () => {
     const res = await listClaims(tokens.alice);
 
     expect(res.status).toBe(200);
-    expect(res.body.map((claim) => claim.description)).toEqual(['newer', 'older']);
+    expect(res.body.items.map((claim) => claim.description)).toEqual(['newer', 'older']);
   });
 
   it('adjuster list returns all claims and filters by status and riskLevel', async () => {
@@ -209,7 +209,7 @@ describe('GET /claims', () => {
     await seedClaim({userId: BOB.sub, description: 'review-high', status: 'In review', aiAssessment: {riskLevel: 'High'}, createdAt: new Date('2026-12-02')});
     await seedClaim({description: 'pending-high', status: 'Pending', aiAssessment: {riskLevel: 'High'}, createdAt: new Date('2026-12-03')});
 
-    const descriptions = async (query) => (await listClaims(tokens.adjuster, query)).body.map((claim) => claim.description);
+    const descriptions = async (query) => (await listClaims(tokens.adjuster, query)).body.items.map((claim) => claim.description);
 
     expect(await descriptions()).toEqual(['pending-high', 'review-high', 'pending-low']);
     expect(await descriptions({status: 'Pending'})).toEqual(['pending-high', 'pending-low']);
@@ -224,7 +224,7 @@ describe('GET /claims', () => {
 
     const res = await listClaims(tokens.alice, {status: 'Pending'});
 
-    expect(res.body.map((claim) => claim.description)).toEqual(['mine']);
+    expect(res.body.items.map((claim) => claim.description)).toEqual(['mine']);
   });
 
   it.each([
@@ -237,24 +237,61 @@ describe('GET /claims', () => {
     expect(res.body.error).toEqual(expect.any(String));
   });
 
-  it('list defaults to 50 and rejects limit=101 with 400', async () => {
+  const seedMany = (count, overrides = {}) => {
     const base = new Date('2026-12-01T00:00:00Z').getTime();
-    await ClaimModel.insertMany(
-      Array.from({length: 55}, (_, i) => ({...validClaim(), userId: ALICE.sub, description: `claim ${i}`, createdAt: new Date(base + i * 1000)})),
+    return ClaimModel.insertMany(
+      Array.from({length: count}, (_, i) => ({...validClaim(), userId: ALICE.sub, description: `claim ${i}`, createdAt: new Date(base + i * 1000), ...overrides})),
     );
+  };
 
-    const byDefault = await listClaims(tokens.alice);
-    expect(byDefault.status).toBe(200);
-    expect(byDefault.body).toHaveLength(50);
-    expect(byDefault.body[0].description).toBe('claim 54');
+  it('defaults to page 1 with 20 items and reports the total', async () => {
+    await seedMany(25);
 
-    expect((await listClaims(tokens.alice, {limit: 2})).body.map((claim) => claim.description)).toEqual(['claim 54', 'claim 53']);
-    expect((await listClaims(tokens.alice, {limit: 100})).body).toHaveLength(55);
-    expect((await listClaims(tokens.alice, {limit: 101})).status).toBe(400);
+    const res = await listClaims(tokens.alice);
+
+    expect(res.body).toMatchObject({total: 25, page: 1, pageSize: 20});
+    expect(res.body.items).toHaveLength(20);
+    expect(res.body.items[0].description).toBe('claim 24');
   });
 
-  it.each(['0', '-1', '2.5', 'abc', ''])('rejects limit=%j with 400', async (limit) => {
-    const res = await listClaims(tokens.alice, {limit});
+  it('returns the rest on page 2 and nothing past the end', async () => {
+    await seedMany(25);
+
+    const second = await listClaims(tokens.alice, {page: 2});
+    const past = await listClaims(tokens.alice, {page: 9});
+
+    expect(second.body.items.map((claim) => claim.description)).toEqual(['claim 4', 'claim 3', 'claim 2', 'claim 1', 'claim 0']);
+    expect(past.body).toMatchObject({items: [], total: 25, page: 9});
+  });
+
+  it('pages claims with the same createdAt without repeating any', async () => {
+    await seedMany(4, {createdAt: new Date('2026-12-01')});
+
+    const ids = async (page) => (await listClaims(tokens.alice, {page, pageSize: 2})).body.items.map((claim) => claim._id);
+    const all = [...(await ids(1)), ...(await ids(2))];
+
+    expect(new Set(all).size).toBe(4);
+    expect(all).toEqual([...all].sort().reverse());
+  });
+
+  it('total counts only what the filters and the caller allow', async () => {
+    await seedMany(3, {status: 'Pending'});
+    await seedClaim({status: 'Approved'});
+    await seedClaim({userId: BOB.sub, status: 'Pending'});
+
+    expect((await listClaims(tokens.alice, {status: 'Pending'})).body.total).toBe(3);
+    expect((await listClaims(tokens.adjuster, {status: 'Pending'})).body.total).toBe(4);
+  });
+
+  it.each([
+    ['page', '0'],
+    ['page', '10001'],
+    ['page', 'abc'],
+    ['pageSize', '0'],
+    ['pageSize', '101'],
+    ['pageSize', '2.5'],
+  ])('rejects %s=%s with 400', async (name, value) => {
+    const res = await listClaims(tokens.alice, {[name]: value});
 
     expect(res.status).toBe(400);
   });
@@ -269,6 +306,24 @@ describe('GET /claims', () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({error: 'Forbidden'});
+  });
+});
+
+describe('GET /claims/stats', () => {
+  const stats = (token) => request(app).get('/claims/stats').set(bearer(token));
+
+  it('counts all claims for an adjuster and only their own for a claimant', async () => {
+    await seedClaim({status: 'Pending'});
+    await seedClaim({status: 'Approved'});
+    await seedClaim({status: 'In review'});
+    await seedClaim({userId: BOB.sub, status: 'Approved'});
+
+    expect((await stats(tokens.alice)).body).toEqual({total: 3, approved: 1, pending: 1});
+    expect((await stats(tokens.adjuster)).body).toEqual({total: 4, approved: 2, pending: 1});
+  });
+
+  it('needs a known role', async () => {
+    expect((await stats(tokens.unknownRole)).status).toBe(403);
   });
 });
 

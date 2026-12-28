@@ -1,5 +1,5 @@
 import {http} from '../../shared/api/http';
-import type {Claim, ClaimType, DescriptionHints} from './types';
+import type {Claim, ClaimType, DescriptionHints, ClaimPage, ClaimStats} from './types';
 
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
 
@@ -9,9 +9,14 @@ export interface ClaimFilters {
 }
 
 // Only filters that are set become query parameters, so "All" sends none.
-export const getClaims = async (filters: ClaimFilters = {}) => {
-  const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+export const getClaims = async (filters: ClaimFilters = {}, page = 1): Promise<ClaimPage> => {
+  const params = {...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), page};
   const response = await http.get('/claims', {params});
+  return response.data;
+};
+
+export const getClaimStats = async (): Promise<ClaimStats> => {
+  const response = await http.get('/claims/stats');
   return response.data;
 };
 

@@ -1,10 +1,11 @@
 import {useEffect, useState} from 'react';
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {keepPreviousData, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useSession} from '../auth/useSession';
 import {
   checkDescriptionCompleteness,
   createClaim,
   getClaims,
+  getClaimStats,
   getDocumentUrl,
   getUploadUrl,
   updateStatus,
@@ -17,14 +18,24 @@ const HINT_DEBOUNCE_MS = 800;
 
 export const claimKeys = {
   all: ['claims'] as const,
-  list: (userId: string | undefined, filters: ClaimFilters) => ['claims', userId, 'list', filters] as const,
+  list: (userId: string | undefined, filters: ClaimFilters, page: number) => ['claims', userId, 'list', filters, page] as const,
+  stats: (userId: string | undefined) => ['claims', userId, 'stats'] as const,
 };
 
 const useUserId = () => useSession().data?.id;
 
-export const useClaims = (filters: ClaimFilters) => {
+export const useClaims = (filters: ClaimFilters, page: number) => {
   const userId = useUserId();
-  return useQuery({queryKey: claimKeys.list(userId, filters), queryFn: (): Promise<Claim[]> => getClaims(filters)});
+  return useQuery({
+    queryKey: claimKeys.list(userId, filters, page),
+    queryFn: () => getClaims(filters, page),
+    placeholderData: keepPreviousData,
+  });
+};
+
+export const useClaimStats = () => {
+  const userId = useUserId();
+  return useQuery({queryKey: claimKeys.stats(userId), queryFn: getClaimStats});
 };
 
 // Refreshes on failure too: a 409 means the list on screen is out of date.

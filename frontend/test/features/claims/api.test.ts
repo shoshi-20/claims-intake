@@ -10,11 +10,11 @@ describe('claims api', () => {
   it('getClaims sends only the filters that are set, as query parameters', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue({data: []});
 
-    await getClaims({status: 'In review', riskLevel: ''});
+    await getClaims({status: 'In review', riskLevel: ''}, 2);
     await getClaims();
 
-    expect(get).toHaveBeenNthCalledWith(1, '/claims', {params: {status: 'In review'}});
-    expect(get).toHaveBeenNthCalledWith(2, '/claims', {params: {}});
+    expect(get).toHaveBeenNthCalledWith(1, '/claims', {params: {status: 'In review', page: 2}});
+    expect(get).toHaveBeenNthCalledWith(2, '/claims', {params: {page: 1}});
   });
 
   it('updateStatus patches the claim and returns the updated claim', async () => {

@@ -2,14 +2,14 @@ import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {focusManager} from '@tanstack/react-query';
 import {afterEach, describe, expect, it} from 'vitest';
-import {fail, ok, renderApp} from '../helpers/renderApp';
+import {fail, ok, pageOf, renderApp, STATS} from '../helpers/renderApp';
 
 const CUSTOMER = {id: 'u1', email: 'alice@x.com', role: 'claimant'};
 const ADJUSTER = {id: 'emp-1', email: 'adj@x.com', role: 'adjuster'};
 
 const path = () => screen.getByTestId('path').textContent;
 const atPath = (expected: string) => waitFor(() => expect(path()).toBe(expected));
-const signedIn = (user: object) => ({'GET /auth/me': ok(user), 'GET /claims': ok([])});
+const signedIn = (user: object) => ({'GET /auth/me': ok(user), 'GET /claims': ok(pageOf([])), 'GET /claims/stats': STATS});
 
 const fillAndSubmit = async (password: string) => {
   const user = userEvent.setup();
@@ -38,7 +38,7 @@ describe('session', () => {
   });
 
   it('signing in opens the claims page and no request has an Authorization header', async () => {
-    const {requests} = renderApp('/login', {'POST /auth/login': ok(CUSTOMER), 'GET /claims': ok([]), 'GET /auth/me': ok(CUSTOMER)});
+    const {requests} = renderApp('/login', {'POST /auth/login': ok(CUSTOMER), 'GET /claims': ok(pageOf([])), 'GET /claims/stats': STATS, 'GET /auth/me': ok(CUSTOMER)});
 
     await fillAndSubmit('correct-horse');
 
@@ -91,14 +91,14 @@ describe('session', () => {
   });
 
   it('a 401 on /claims for an adjuster lands on /staff/login', async () => {
-    renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': fail(401, 'Invalid token')});
+    renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': fail(401, 'Invalid token'), 'GET /claims/stats': fail(401, 'Invalid token')});
 
     await atPath('/staff/login');
   });
 
   it('an unreachable /auth/me shows Retry, not the login page, and Retry recovers', async () => {
     let isDown = true;
-    renderApp('/claims', {'GET /auth/me': () => (isDown ? {status: 503} : {status: 200, data: CUSTOMER}), 'GET /claims': ok([])});
+    renderApp('/claims', {'GET /auth/me': () => (isDown ? {status: 503} : {status: 200, data: CUSTOMER}), 'GET /claims': ok(pageOf([])), 'GET /claims/stats': STATS});
 
     const retry = await screen.findByRole('button', {name: 'Retry'});
     expect(path()).toBe('/claims');
@@ -111,7 +111,7 @@ describe('session', () => {
 
   it('refocusing after another user signed in shows the new user', async () => {
     let user = CUSTOMER;
-    const {client} = renderApp('/claims', {'GET /auth/me': () => ({status: 200, data: user}), 'GET /claims': ok([])});
+    const {client} = renderApp('/claims', {'GET /auth/me': () => ({status: 200, data: user}), 'GET /claims': ok(pageOf([])), 'GET /claims/stats': STATS});
     await screen.findByText('alice@x.com');
 
     user = ADJUSTER;

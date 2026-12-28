@@ -1,7 +1,7 @@
 import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
-import {fail, ok, renderApp} from '../../helpers/renderApp';
+import {fail, ok, pageOf, renderApp, STATS} from '../../helpers/renderApp';
 
 const CUSTOMER = {id: 'u1', email: 'alice@x.com', role: 'claimant'};
 const ADJUSTER = {id: 'emp-1', email: 'adj@x.com', role: 'adjuster'};
@@ -32,7 +32,7 @@ const submit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.g
 
 describe('claims pages', () => {
   it('MyClaims shows the new-claim button and no filters or action column', async () => {
-    renderApp('/claims', {'GET /auth/me': ok(CUSTOMER), 'GET /claims': ok([claim()])});
+    renderApp('/claims', {'GET /auth/me': ok(CUSTOMER), 'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': STATS});
 
     await rowOf('POL-1');
     expect(screen.getByRole('button', {name: '+ New claim'})).toBeTruthy();
@@ -41,19 +41,20 @@ describe('claims pages', () => {
   });
 
   it('AllClaims sends the chosen filters as query parameters', async () => {
-    const {sent} = renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': ok([claim()])});
+    const {sent} = renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': STATS});
 
     await userEvent.selectOptions(await screen.findByLabelText('Status'), 'In review');
     await userEvent.selectOptions(screen.getByLabelText('AI risk'), 'High');
 
-    await waitFor(() => expect(sent('GET /claims').at(-1)?.params).toEqual({status: 'In review', riskLevel: 'High'}));
+    await waitFor(() => expect(sent('GET /claims').at(-1)?.params).toEqual({status: 'In review', riskLevel: 'High', page: 1}));
   });
 
   it('changing a status refreshes the list', async () => {
     let status = 'Pending';
     const {sent} = renderApp('/claims', {
       'GET /auth/me': ok(ADJUSTER),
-      'GET /claims': () => ({status: 200, data: [claim({status})]}),
+      'GET /claims': () => ({status: 200, data: pageOf([claim({status})])}),
+      'GET /claims/stats': STATS,
       'PATCH /claims/c1/status': () => {
         status = 'In review';
         return {status: 200, data: claim({status})};
@@ -69,7 +70,7 @@ describe('claims pages', () => {
   it('a 409 on status change shows the message and reloads the list', async () => {
     const {sent} = renderApp('/claims', {
       'GET /auth/me': ok(ADJUSTER),
-      'GET /claims': ok([claim()]),
+      'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': STATS,
       'PATCH /claims/c1/status': fail(409, 'The claim was changed by someone else'),
     });
 
@@ -85,7 +86,8 @@ describe('claims pages', () => {
       'GET /auth/me': ok(CUSTOMER),
       'POST /auth/logout': () => ({status: 204}),
       'POST /auth/login': () => ({status: 200, data: (user = {id: 'u2', email: 'bob@x.com', role: 'claimant'})}),
-      'GET /claims': () => ({status: 200, data: [claim({policyNumber: user.id === 'u1' ? 'ALICE-POL' : 'BOB-POL'})]}),
+      'GET /claims': () => ({status: 200, data: pageOf([claim({policyNumber: user.id === 'u1' ? 'ALICE-POL' : 'BOB-POL'})])}),
+      'GET /claims/stats': STATS,
     });
     await screen.findByText('ALICE-POL');
 
@@ -105,7 +107,7 @@ describe('new claim', () => {
     vi.stubGlobal('fetch', upload);
     const {sent} = renderApp('/claims/new', {
       'GET /auth/me': ok(CUSTOMER),
-      'GET /claims': ok([]),
+      'GET /claims': ok(pageOf([])), 'GET /claims/stats': STATS,
       'POST /claims/upload-url': ok({uploadUrl: 'https://s3.test/put', key: 'claims/u1/k-photo.png'}),
       'POST /claims': ok(claim()),
     });
@@ -145,5 +147,65 @@ describe('new claim', () => {
 
     expect(await screen.findByText('70% complete', undefined, {timeout: 3000})).toBeTruthy();
     expect(sent('POST /claims/check-description')).toHaveLength(1);
+  });
+});
+
+describe('pagination and stats', () => {
+  // Serves as many claims as `count()` says, 20 to a page.
+  const paged = (count: () => number) => (config: {params?: {page?: number}}) => {
+    const page = config.params?.page ?? 1;
+    const all = Array.from({length: count()}, (_, i) => claim({_id: `c${i + 1}`, policyNumber: `POL-${i + 1}`}));
+    return {status: 200, data: pageOf(all.slice((page - 1) * 20, page * 20), all.length, page)};
+  };
+
+  it('Next requests page 2 and Previous is disabled on page 1', async () => {
+    const {sent} = renderApp('/claims', {'GET /auth/me': ok(CUSTOMER), 'GET /claims': paged(() => 21), 'GET /claims/stats': STATS});
+
+    expect(await screen.findByText('Page 1 of 2')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Previous'}).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(await screen.findByText('POL-21')).toBeTruthy();
+    expect(sent('GET /claims').at(-1)?.params).toEqual({page: 2});
+    expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Next'}).disabled).toBe(true);
+  });
+
+  it('changing a filter returns to page 1', async () => {
+    const {sent} = renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': paged(() => 21), 'GET /claims/stats': STATS});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+    await screen.findByText('Page 2 of 2');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'Pending');
+
+    await waitFor(() => expect(sent('GET /claims').at(-1)?.params).toEqual({status: 'Pending', page: 1}));
+  });
+
+  it('the cards show the stats, not the number of loaded rows', async () => {
+    renderApp('/claims', {
+      'GET /auth/me': ok(CUSTOMER),
+      'GET /claims': ok(pageOf([claim()], 57)),
+      'GET /claims/stats': ok({total: 57, approved: 12, pending: 30}),
+    });
+
+    for (const number of ['57', '12', '30']) expect(await screen.findByText(number)).toBeTruthy();
+  });
+
+  it('a status change that empties the last page shows the previous page', async () => {
+    let count = 21;
+    renderApp('/claims', {
+      'GET /auth/me': ok(ADJUSTER),
+      'GET /claims': paged(() => count),
+      'GET /claims/stats': STATS,
+      'PATCH /claims/c21/status': () => {
+        count = 20;
+        return {status: 200, data: claim()};
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+    await userEvent.selectOptions(within(await rowOf('POL-21')).getByRole('combobox'), 'In review');
+
+    expect(await screen.findByText('Page 1 of 1')).toBeTruthy();
+    expect(await screen.findByText('POL-20')).toBeTruthy();
   });
 });

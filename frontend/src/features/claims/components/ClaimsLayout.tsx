@@ -1,21 +1,20 @@
 import type {ReactNode} from 'react';
 import {useLogout, useSession} from '../../auth/useSession';
 import {getErrorMessage} from '../../../shared/api/http';
-import {ClaimStatus, type Claim} from '../types';
+import {useClaimStats} from '../queries';
 import ClaimCard from './ClaimCard';
 
 interface ClaimsLayoutProps {
   title: string;
   action?: ReactNode;
-  claims: Claim[];
   error: string;
   children: ReactNode;
 }
 
-const ClaimsLayout = ({title, action, claims, error, children}: ClaimsLayoutProps) => {
+const ClaimsLayout = ({title, action, error, children}: ClaimsLayoutProps) => {
   const {data: user} = useSession();
   const logout = useLogout();
-  const count = (status: ClaimStatus) => claims.filter((claim) => claim.status === status).length;
+  const {data: stats} = useClaimStats();
   const message = logout.isError ? getErrorMessage(logout.error, 'Could not sign out. Please try again.') : error;
 
   return (
@@ -36,9 +35,9 @@ const ClaimsLayout = ({title, action, claims, error, children}: ClaimsLayoutProp
         {action}
       </div>
       <div className='claims-cards'>
-        <ClaimCard text='Total claims' number={claims.length} />
-        <ClaimCard text='Approved' number={count(ClaimStatus.APPROVED)} />
-        <ClaimCard text='Pending review' number={count(ClaimStatus.PENDING)} />
+        <ClaimCard text='Total claims' number={stats?.total ?? 0} />
+        <ClaimCard text='Approved' number={stats?.approved ?? 0} />
+        <ClaimCard text='Pending review' number={stats?.pending ?? 0} />
       </div>
       {message ? (
         <p className='form-error' role='alert'>

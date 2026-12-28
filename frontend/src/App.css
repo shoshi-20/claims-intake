@@ -560,3 +560,16 @@
   flex-wrap: wrap;
   gap: var(--space-md);
 }
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pagination .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

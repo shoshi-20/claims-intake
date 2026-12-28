@@ -2,11 +2,12 @@ import {useNavigate} from 'react-router-dom';
 import {getErrorMessage} from '../../../shared/api/http';
 import ClaimsLayout from '../components/ClaimsLayout';
 import ClaimsTable from '../components/ClaimsTable';
-import {useClaims} from '../queries';
+import {usePagedClaims} from '../usePagedClaims';
+import Pagination from '../../../shared/ui/Pagination';
 
 const MyClaims = () => {
   const navigate = useNavigate();
-  const {data: claims = [], error} = useClaims({});
+  const {claims, error, page, pageCount, setPage} = usePagedClaims();
 
   return (
     <ClaimsLayout
@@ -16,10 +17,10 @@ const MyClaims = () => {
           + New claim
         </button>
       }
-      claims={claims}
       error={error ? getErrorMessage(error, 'Could not load claims. Please try again.') : ''}
     >
       <ClaimsTable claims={claims} />
+      <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
     </ClaimsLayout>
   );
 };

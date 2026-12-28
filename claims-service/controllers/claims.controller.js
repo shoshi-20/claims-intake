@@ -1,5 +1,5 @@
 import {ClaimModel} from '../models/Claim.js';
-import {Roles} from '../enums.js';
+import {ClaimStatus, Roles} from '../enums.js';
 import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.js';
 import {isLegalTransition} from '../services/claimStatus.js';
 import {createDownloadUrl, createUploadUrl} from '../services/storage.service.js';
@@ -30,13 +30,29 @@ const getClaims = async (req, res) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
 
-  const {status, riskLevel, limit} = parsed.data;
+  const {status, riskLevel, page, pageSize} = parsed.data;
   const filter = visibleTo(req.user);
   if (status) filter.status = status;
   if (riskLevel) filter['aiAssessment.riskLevel'] = riskLevel;
 
-  const claims = await ClaimModel.find(filter).sort({createdAt: -1}).limit(limit);
-  res.json(claims);
+  const [items, total] = await Promise.all([
+    ClaimModel.find(filter)
+      .sort({createdAt: -1, _id: -1})
+      .skip((page - 1) * pageSize)
+      .limit(pageSize),
+    ClaimModel.countDocuments(filter),
+  ]);
+  res.json({items, total, page, pageSize});
+};
+
+const getStats = async (req, res) => {
+  const visible = visibleTo(req.user);
+  const [total, approved, pending] = await Promise.all(
+    [visible, {...visible, status: ClaimStatus.Approved}, {...visible, status: ClaimStatus.Pending}].map((filter) =>
+      ClaimModel.countDocuments(filter),
+    ),
+  );
+  res.json({total, approved, pending});
 };
 
 const createClaim = async (req, res) => {
@@ -140,4 +156,4 @@ const getDocumentUrl = async (req, res) => {
   res.json({url: await createDownloadUrl(claim.documentKey)});
 };
 
-export {getClaims, createClaim, getClaimById, updateStatus, getUploadUrl, getDocumentUrl, checkDescription};
+export {getClaims, getStats, createClaim, getClaimById, updateStatus, getUploadUrl, getDocumentUrl, checkDescription};

@@ -1,6 +1,7 @@
 import {Router} from 'express';
 import {
   getClaims,
+  getStats,
   createClaim,
   getClaimById,
   updateStatus,
@@ -23,6 +24,7 @@ router.get('/', getClaims);
 router.post('/', requireRole(Roles.Claimant), createClaim);
 router.post('/upload-url', requireRole(Roles.Claimant), getUploadUrl);
 router.post('/check-description', requireRole(Roles.Claimant), checkDescription);
+router.get('/stats', getStats);
 router.get('/:id', getClaimById);
 router.get('/:id/document-url', getDocumentUrl);
 router.patch('/:id/status', requireRole(Roles.Adjuster), updateStatus);

@@ -5,8 +5,10 @@ import {ALLOWED_FILE_TYPE_NAMES, isAllowedContentType} from '../services/storage
 export const MAX_DESCRIPTION_LENGTH = 5000;
 const MAX_NAME_LENGTH = 200;
 const MAX_POLICY_NUMBER_LENGTH = 100;
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 100;
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+// Bounds the skip a request can ask for.
+const MAX_PAGE = 10_000;
 
 const oneOf = (values) => values.join(', ');
 
@@ -55,16 +57,20 @@ export const checkDescriptionSchema = z.object(
   {error: 'Request body must be a JSON object'},
 );
 
-// Query strings arrive as text, so `limit` is converted to a number before the range check.
+// Query strings arrive as text, so numbers are converted before the range check.
+const queryInt = (name, max, fallback) =>
+  z.coerce
+    .number({error: `${name} must be a number`})
+    .int({error: `${name} must be a whole number`})
+    .min(1, {error: `${name} must be between 1 and ${max}`})
+    .max(max, {error: `${name} must be between 1 and ${max}`})
+    .default(fallback);
+
 export const listQuerySchema = z.object({
   status: z.enum(Object.values(ClaimStatus), {error: `status must be one of: ${oneOf(Object.values(ClaimStatus))}`}).optional(),
   riskLevel: z.enum(Object.values(riskLevels), {error: `riskLevel must be one of: ${oneOf(Object.values(riskLevels))}`}).optional(),
-  limit: z.coerce
-    .number({error: 'limit must be a number'})
-    .int({error: 'limit must be a whole number'})
-    .min(1, {error: `limit must be between 1 and ${MAX_LIST_LIMIT}`})
-    .max(MAX_LIST_LIMIT, {error: `limit must be between 1 and ${MAX_LIST_LIMIT}`})
-    .default(DEFAULT_LIST_LIMIT),
+  page: queryInt('page', MAX_PAGE, 1),
+  pageSize: queryInt('pageSize', MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE),
 });
 
 export const updateStatusSchema = z.object(

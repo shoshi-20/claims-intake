@@ -36,5 +36,7 @@ const Claim = new mongoose.Schema({
 
 // Serves the claimant list: one customer's claims, newest first.
 Claim.index({userId: 1, createdAt: -1});
+// Serves the adjuster list: every claim, newest first.
+Claim.index({createdAt: -1});
 
 export const ClaimModel = mongoose.model('Claim', Claim);

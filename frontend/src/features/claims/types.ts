@@ -43,3 +43,16 @@ export interface Claim {
   aiAssessment?: AIAssessment;
   status: ClaimStatus;
 }
+
+export interface ClaimPage {
+  items: Claim[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ClaimStats {
+  total: number;
+  approved: number;
+  pending: number;
+}
