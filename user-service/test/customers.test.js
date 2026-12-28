@@ -8,6 +8,8 @@ vi.mock('../db/pool.js', () => ({default: {query: vi.fn()}}));
 const {default: pool} = await import('../db/pool.js');
 const {default: app} = await import('../server.js');
 
+const tokenFrom = (res) => res.headers['set-cookie'][0].match(/^access_token=([^;]+)/)[1];
+
 const GENERIC_LOGIN_ERROR = {error: 'Invalid email or password'};
 const PASSWORD = 'correct-horse-battery';
 
@@ -209,7 +211,7 @@ describe('POST /auth/login', () => {
     const res = await request(app).post('/auth/login').send({email: 'a@x.com', password: PASSWORD});
 
     expect(res.status).toBe(200);
-    const payload = await verifyIssuedToken(res.body.token);
+    const payload = await verifyIssuedToken(tokenFrom(res));
     expect(payload.role).toBe('claimant');
     expect(payload.sub).toBe('id-1');
     expect(payload.id).toBe(payload.sub);
@@ -223,7 +225,7 @@ describe('POST /auth/login', () => {
     const res = await request(app).post('/auth/login').send({email: ' A@X.COM', password: PASSWORD});
 
     expect(res.status).toBe(200);
-    expect(res.body.token).toEqual(expect.any(String));
+    expect(tokenFrom(res)).toEqual(expect.any(String));
   });
 
   it('login returns 400 when email or password is missing', async () => {

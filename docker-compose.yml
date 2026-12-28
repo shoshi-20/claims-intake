@@ -51,6 +51,7 @@ services:
       PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_USER:-claims}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-claims_users}
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY in .env (node scripts/generate-keys.mjs)}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
     depends_on:
       postgres:
         condition: service_healthy

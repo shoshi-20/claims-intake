@@ -7,6 +7,8 @@ vi.mock('../db/pool.js', () => ({default: {query: vi.fn()}}));
 
 const {default: pool} = await import('../db/pool.js');
 const {default: app} = await import('../server.js');
+
+const tokenFrom = (res) => res.headers['set-cookie'][0].match(/^access_token=([^;]+)/)[1];
 const {createAdjuster} = await import('../scripts/seed-adjuster.js');
 
 const GENERIC_LOGIN_ERROR = {error: 'Invalid email or password'};
@@ -46,7 +48,7 @@ describe('POST /auth/staff/login', () => {
     const res = await staffLogin({email: 'ADJ@x.com', password: PASSWORD});
 
     expect(res.status).toBe(200);
-    const payload = await verifyIssuedToken(res.body.token);
+    const payload = await verifyIssuedToken(tokenFrom(res));
     expect(payload.role).toBe('adjuster');
     expect(payload.sub).toBe('emp-1');
     expect(payload.id).toBe('emp-1');
