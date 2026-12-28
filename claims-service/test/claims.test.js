@@ -76,10 +76,24 @@ describe('Claim model', () => {
     expect(error?.errors?.userId).toBeDefined();
   });
 
+  it.each([
+    ['claimant', {userId: 'u1'}],
+    ['adjuster', {}],
+  ])('serves the %s list from an index, without sorting in memory', async (_label, filter) => {
+    await ClaimModel.init();
+    await seedClaim();
+
+    const explained = await ClaimModel.find(filter).sort({createdAt: -1, _id: -1}).limit(20).explain('queryPlanner');
+    const plan = JSON.stringify(explained.queryPlanner.winningPlan);
+
+    expect(plan).toContain('IXSCAN');
+    expect(plan).not.toContain('"SORT"');
+  });
+
   it('declares the {userId, createdAt} index the claimant list uses', () => {
     const indexes = ClaimModel.schema.indexes().map(([fields]) => fields);
 
-    expect(indexes).toContainEqual({userId: 1, createdAt: -1});
+    expect(indexes).toContainEqual({userId: 1, createdAt: -1, _id: -1});
   });
 });
 

@@ -2,7 +2,7 @@ import React from 'react';
 
 interface ClaimCardProps {
   text: string;
-  number: number;
+  number: number | string;
 }
 
 const ClaimCard: React.FC<ClaimCardProps> = ({text, number}) => {

@@ -65,6 +65,19 @@ describe('session', () => {
     await atPath('/claims');
   });
 
+  it('a signed-in user opening the main address goes to /claims', async () => {
+    renderApp('/', signedIn(CUSTOMER));
+
+    await atPath('/claims');
+  });
+
+  it('a signed-out user opening the main address gets the login form', async () => {
+    renderApp('/', {'GET /auth/me': fail(401)});
+
+    await atPath('/login');
+    expect(screen.getByLabelText('Email')).toBeTruthy();
+  });
+
   it('an unknown path goes to /claims', async () => {
     renderApp('/nowhere', signedIn(CUSTOMER));
 

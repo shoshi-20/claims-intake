@@ -23,9 +23,8 @@ function App() {
 
   return (
     <Routes>
-      {/* The keys give each form its own state. */}
-      <Route path='/' element={<LoginPage key='login' />} />
-      <Route path='/login' element={<LoginPage key='login' />} />
+      <Route path='/' element={<Navigate to='/claims' replace />} />
+      <Route path='/login' element={<LoginPage />} />
       <Route path='/staff/login' element={<StaffLoginPage />} />
       <Route path='/register' element={<RegisterPage />} />
       <Route

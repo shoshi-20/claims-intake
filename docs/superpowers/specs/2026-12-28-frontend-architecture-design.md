@@ -111,7 +111,8 @@ frontend/
 
 | Path | Access |
 |---|---|
-| `/`, `/login`, `/register`, `/staff/login` | Anyone |
+| `/login`, `/register`, `/staff/login` | Anyone |
+| `/` | Goes to `/claims`, so a signed-in user skips the login form |
 | `/claims` | Signed in. Shows `MyClaims` or `AllClaims` by role, sharing one table. |
 | `/claims/new` | Claimant. An adjuster goes to `/claims`. |
 | Anything else | Goes to `/claims` |
@@ -126,7 +127,7 @@ frontend/
 - Query: `status`, `riskLevel`, `page` (default 1, max 10000), `pageSize` (default 20, max 100). `limit` is removed.
 - Response: `{items, total, page, pageSize}`. `total` counts the claims that match the filters and that the caller may see.
 - Sorted by `createdAt`, then `_id`, newest first. A page past the end has empty `items`.
-- An index on `{createdAt}` is added for the adjuster list.
+- Both list indexes end in `{createdAt, _id}` to match the sort; the adjuster one has no `userId`.
 
 **`GET /claims/stats`**
 - Response: `{total, approved, pending}`, over all claims the caller may see. Filters do not apply.

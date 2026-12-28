@@ -14,8 +14,9 @@ interface ClaimsLayoutProps {
 const ClaimsLayout = ({title, action, error, children}: ClaimsLayoutProps) => {
   const {data: user} = useSession();
   const logout = useLogout();
-  const {data: stats} = useClaimStats();
-  const message = logout.isError ? getErrorMessage(logout.error, 'Could not sign out. Please try again.') : error;
+  const {data: stats, error: statsError} = useClaimStats();
+  const statsMessage = statsError ? getErrorMessage(statsError, 'Could not load the totals.') : '';
+  const message = logout.isError ? getErrorMessage(logout.error, 'Could not sign out. Please try again.') : error || statsMessage;
 
   return (
     <main className='claims-page'>
@@ -35,9 +36,9 @@ const ClaimsLayout = ({title, action, error, children}: ClaimsLayoutProps) => {
         {action}
       </div>
       <div className='claims-cards'>
-        <ClaimCard text='Total claims' number={stats?.total ?? 0} />
-        <ClaimCard text='Approved' number={stats?.approved ?? 0} />
-        <ClaimCard text='Pending review' number={stats?.pending ?? 0} />
+        <ClaimCard text='Total claims' number={stats?.total ?? '—'} />
+        <ClaimCard text='Approved' number={stats?.approved ?? '—'} />
+        <ClaimCard text='Pending review' number={stats?.pending ?? '—'} />
       </div>
       {message ? (
         <p className='form-error' role='alert'>

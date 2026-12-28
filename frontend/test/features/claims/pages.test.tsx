@@ -190,6 +190,13 @@ describe('pagination and stats', () => {
     for (const number of ['57', '12', '30']) expect(await screen.findByText(number)).toBeTruthy();
   });
 
+  it('failed stats are reported, not shown as zeros', async () => {
+    renderApp('/claims', {'GET /auth/me': ok(CUSTOMER), 'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': fail(502, 'Service unavailable')});
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Service unavailable');
+    expect(screen.getAllByText('—', {selector: '.claim-card-number'})).toHaveLength(3);
+  });
+
   it('a status change that empties the last page shows the previous page', async () => {
     let count = 21;
     renderApp('/claims', {
