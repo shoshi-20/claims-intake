@@ -11,7 +11,8 @@ import {
   updateStatus,
   type ClaimFilters,
 } from './api';
-import type {Claim, ClaimType, DescriptionHints} from './types';
+import type {NewClaimValues} from './schemas';
+import type {ClaimType, DescriptionHints} from './types';
 
 export const MIN_HINT_CHARACTERS = 50;
 const HINT_DEBOUNCE_MS = 800;
@@ -59,8 +60,8 @@ const uploadDocument = async (file: File): Promise<string> => {
 export const useCreateClaim = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({claim, file}: {claim: Claim; file: File | null}) => {
-      const documentKey = file ? await uploadDocument(file) : claim.documentKey;
+    mutationFn: async ({claim, file}: {claim: NewClaimValues; file: File | null}) => {
+      const documentKey = file ? await uploadDocument(file) : undefined;
       const created = await createClaim({...claim, documentKey});
       if (!created?._id) throw new Error('The claim could not be saved');
       return created;

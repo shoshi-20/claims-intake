@@ -40,13 +40,13 @@ const AllClaims = () => {
 
   const renderAction = (claim: Claim) => {
     const nextStatuses = allowedNextStatuses(claim.status);
-    if (!claim._id || nextStatuses.length === 0) return '—';
+    if (nextStatuses.length === 0) return '—';
     return (
       <select
         className='form-select'
         aria-label={`Change the status of policy ${claim.policyNumber}`}
         value=''
-        onChange={(e) => updateStatus.mutate({id: claim._id!, status: e.target.value})}
+        onChange={(e) => updateStatus.mutate({id: claim._id, status: e.target.value})}
       >
         <option value='' disabled>
           Move to…

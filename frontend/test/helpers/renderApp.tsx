@@ -7,7 +7,8 @@ import Providers from '../../src/app/providers';
 import {http} from '../../src/shared/api/http';
 import {createQueryClient} from '../../src/shared/api/queryClient';
 
-export type Handler = (config: InternalAxiosRequestConfig) => {status: number; data?: unknown};
+type Reply = {status: number; data?: unknown};
+export type Handler = (config: InternalAxiosRequestConfig) => Reply | Promise<Reply>;
 
 export const ok =
   (data?: unknown): Handler =>
@@ -28,7 +29,7 @@ export const renderApp = (path: string, handlers: Record<string, Handler>) => {
     const key = `${config.method?.toUpperCase()} ${config.url}`;
     const handler = handlers[key];
     if (!handler) unexpected.push(key);
-    const {status, data} = handler ? handler(config) : {status: 500, data: undefined};
+    const {status, data} = handler ? await handler(config) : {status: 500, data: undefined};
     const response = {status, data, statusText: '', headers: {}, config};
     if (status >= 400) throw new AxiosError('Request failed', 'ERR_BAD_REQUEST', config, {}, response);
     return response;

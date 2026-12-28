@@ -5,7 +5,9 @@ import '../App.css';
 import RequireRole from './RequireRole';
 import ClaimsRoute from './ClaimsRoute';
 import NewClaim from '../features/claims/pages/NewClaim';
-import AuthenticationCard from '../features/auth/pages/AuthenticationCard';
+import LoginPage from '../features/auth/pages/LoginPage';
+import RegisterPage from '../features/auth/pages/RegisterPage';
+import StaffLoginPage from '../features/auth/pages/StaffLoginPage';
 import {SESSION_KEY, setSession} from '../features/auth/useSession';
 import {registerUnauthorizedHandler} from '../shared/api/http';
 
@@ -19,13 +21,13 @@ function App() {
     });
   }, [client]);
 
-  // The `key`s give each form its own state.
   return (
     <Routes>
-      <Route path='/' element={<AuthenticationCard key='login' action='login' />} />
-      <Route path='/login' element={<AuthenticationCard key='login' action='login' />} />
-      <Route path='/staff/login' element={<AuthenticationCard key='staff-login' action='staff-login' />} />
-      <Route path='/register' element={<AuthenticationCard key='register' action='register' />} />
+      {/* The keys give each form its own state. */}
+      <Route path='/' element={<LoginPage key='login' />} />
+      <Route path='/login' element={<LoginPage key='login' />} />
+      <Route path='/staff/login' element={<StaffLoginPage />} />
+      <Route path='/register' element={<RegisterPage />} />
       <Route
         path='/claims'
         element={

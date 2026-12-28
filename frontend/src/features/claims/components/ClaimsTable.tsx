@@ -55,7 +55,7 @@ const ClaimsTable = ({claims, renderAction}: ClaimsTableProps) => {
             {claims.map((claim) => {
               const isExpanded = expandedClaimId === claim._id;
               return (
-                <Fragment key={claim._id ?? claim.policyNumber}>
+                <Fragment key={claim._id}>
                   <tr>
                     <td>{claim.policyNumber}</td>
                     <td>{claim.claimantName}</td>
@@ -66,8 +66,8 @@ const ClaimsTable = ({claims, renderAction}: ClaimsTableProps) => {
                       <StatusBadge status={claim.status} />
                     </td>
                     <td>
-                      {claim.documentKey && claim._id ? (
-                        <button type='button' className='btn btn-secondary' onClick={() => openDocument(claim._id!)}>
+                      {claim.documentKey ? (
+                        <button type='button' className='btn btn-secondary' onClick={() => openDocument(claim._id)}>
                           View
                         </button>
                       ) : (
@@ -77,7 +77,7 @@ const ClaimsTable = ({claims, renderAction}: ClaimsTableProps) => {
                     <td>
                       <AIRiskBadge
                         riskLevel={claim.aiAssessment?.riskLevel}
-                        onClick={claim.aiAssessment && claim._id ? () => setExpandedClaimId(isExpanded ? null : claim._id!) : undefined}
+                        onClick={claim.aiAssessment ? () => setExpandedClaimId(isExpanded ? null : claim._id) : undefined}
                       />
                     </td>
                     {renderAction ? <td>{renderAction(claim)}</td> : null}

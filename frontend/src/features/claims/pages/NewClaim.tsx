@@ -1,89 +1,58 @@
-import {useState, type ChangeEvent, type ComponentProps} from 'react';
-import FormField from '../../../shared/ui/FormField';
-import {ClaimStatus, ClaimType, type Claim} from '../types';
+import {useState} from 'react';
+import {useForm, useWatch} from 'react-hook-form';
+import {zodResolver} from '@hookform/resolvers/zod';
 import {useNavigate} from 'react-router-dom';
+import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
+import FormField from '../../../shared/ui/FormField';
+import DescriptionHintsPanel from '../components/DescriptionHints';
 import FileInput from '../components/FileInput';
 import {MIN_HINT_CHARACTERS, useCreateClaim, useDescriptionHints} from '../queries';
-import {useSession} from '../../auth/useSession';
-import DescriptionHintsPanel from '../components/DescriptionHints';
-import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
+import {claimSchema, type NewClaimValues} from '../schemas';
+import {ClaimType} from '../types';
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 const NewClaim = () => {
   const navigate = useNavigate();
-  const {data: currentUser} = useSession();
-
-  const defaultClaim: Claim = {
-    _id: '',
-    userId: currentUser?.id || '',
-    claimantName: '',
-    policyNumber: '',
-    claimType: ClaimType.AUTO,
-    incidentDate: new Date(),
-    description: '',
-    status: ClaimStatus.PENDING,
-  };
-
-  const [claim, setClaim] = useState<Claim>(defaultClaim);
-  const [document, setDocument] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const createClaim = useCreateClaim();
-
-  const {hints, isLoading: isHintsLoading} = useDescriptionHints({
-    description: claim.description,
-    claimType: claim.claimType,
-    incidentDate: Number.isNaN(claim.incidentDate.getTime()) ? '' : claim.incidentDate.toISOString(),
+  const {register, handleSubmit, control, formState} = useForm<NewClaimValues>({
+    resolver: zodResolver(claimSchema),
+    defaultValues: {claimantName: '', policyNumber: '', claimType: ClaimType.AUTO, incidentDate: today(), description: ''},
   });
+  const [description, claimType, incidentDate] = useWatch({control, name: ['description', 'claimType', 'incidentDate']});
+  const {hints, isLoading} = useDescriptionHints({description, claimType, incidentDate});
 
-  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>, field: keyof Claim) => {
-    if (field === 'documentKey' && e.target instanceof HTMLInputElement && e.target.files) {
-      setDocument(e.target.files[0]);
-      return;
-    }
-    const value = field === 'incidentDate' ? new Date(e.target.value) : e.target.value;
-    setClaim({...claim, [field]: value});
-  };
-
-  const handleCancel = () => {
-    setClaim(defaultClaim);
-    setDocument(null);
-    navigate('/claims');
-  };
-
-  const handleSubmit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
-    event.preventDefault();
+  const submit = handleSubmit(async (claim) => {
     setError('');
-
-    if (!claim.claimantName || !claim.policyNumber || !claim.claimType || !claim.incidentDate || !claim.description) {
-      setError('Please fill in all required fields');
-      return;
-    }
-
     try {
-      await createClaim.mutateAsync({claim, file: document});
+      await createClaim.mutateAsync({claim, file});
       navigate('/claims');
     } catch (err) {
-      // An expired session is already handled: the app has gone to the login page.
       if (isUnauthorizedError(err)) return;
       setError(getErrorMessage(err, 'The claim could not be submitted. Please try again.'));
     }
-  };
+  });
+
+  const {errors} = formState;
 
   return (
     <main className='new-claim-page'>
       <header className='new-claim-header'>
         <h1>New Claim</h1>
       </header>
-      <form onSubmit={handleSubmit} className='new-claim-form'>
+      <form onSubmit={submit} className='new-claim-form' noValidate>
         <div className='new-claim-grid'>
-          <FormField label='Claimant name' type='text' value={claim?.claimantName || ''} onChange={(e) => handleChange(e, 'claimantName')} />
-          <FormField label='Policy number' type='text' value={claim?.policyNumber || ''} onChange={(e) => handleChange(e, 'policyNumber')} />
+          <FormField label='Claimant name' type='text' error={errors.claimantName?.message} {...register('claimantName')} />
+          <FormField label='Policy number' type='text' error={errors.policyNumber?.message} {...register('policyNumber')} />
         </div>
         <div className='new-claim-grid'>
           <div className='form-field'>
             <label className='form-label' htmlFor='claim-type-field'>
               Claim type
             </label>
-            <select id='claim-type-field' value={claim?.claimType || ''} onChange={(e) => handleChange(e, 'claimType')} className='form-select'>
+            <select id='claim-type-field' className='form-select' {...register('claimType')}>
               {Object.values(ClaimType).map((type) => (
                 <option key={type} value={type}>
                   {type}
@@ -91,28 +60,18 @@ const NewClaim = () => {
               ))}
             </select>
           </div>
-          <FormField
-            label='Incident Date'
-            type='date'
-            value={claim?.incidentDate.toISOString().split('T')[0] || ''}
-            onChange={(e) => handleChange(e, 'incidentDate')}
-          />
+          <FormField label='Incident Date' type='date' error={errors.incidentDate?.message} {...register('incidentDate')} />
         </div>
-        <FileInput file={document} setFile={setDocument} />
-        <FormField label='Description' type='textarea' value={claim?.description || ''} onChange={(e) => handleChange(e, 'description')} />
-        <DescriptionHintsPanel
-          hints={hints}
-          isLoading={isHintsLoading}
-          minChars={MIN_HINT_CHARACTERS}
-          currentLength={claim.description.trim().length}
-        />
+        <FileInput file={file} setFile={setFile} />
+        <FormField label='Description' type='textarea' error={errors.description?.message} {...register('description')} />
+        <DescriptionHintsPanel hints={hints} isLoading={isLoading} minChars={MIN_HINT_CHARACTERS} currentLength={description.trim().length} />
         {error ? (
           <p className='form-error' role='alert'>
             {error}
           </p>
         ) : null}
         <div className='new-claim-actions'>
-          <button type='button' className='btn btn-secondary' onClick={handleCancel}>
+          <button type='button' className='btn btn-secondary' onClick={() => navigate('/claims')}>
             Cancel
           </button>
           <button type='submit' className='btn btn-primary' disabled={createClaim.isPending}>

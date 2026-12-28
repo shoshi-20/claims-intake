@@ -32,12 +32,12 @@ export interface DescriptionHints {
 }
 
 export interface Claim {
-  _id?: string;
+  _id: string;
   userId: string;
   claimantName: string;
   policyNumber: string;
   claimType: ClaimType;
-  incidentDate: Date;
+  incidentDate: string;
   description: string;
   documentKey?: string;
   aiAssessment?: AIAssessment;

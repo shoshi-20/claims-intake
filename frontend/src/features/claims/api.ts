@@ -1,5 +1,6 @@
 import {http} from '../../shared/api/http';
-import type {Claim, ClaimType, DescriptionHints, ClaimPage, ClaimStats} from './types';
+import type {ClaimType, DescriptionHints, ClaimPage, ClaimStats} from './types';
+import type {NewClaimRequest} from './schemas';
 
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
 
@@ -25,7 +26,7 @@ export const getClaimById = async (id: string) => {
   return response.data;
 };
 
-export const createClaim = async (claim: Claim) => {
+export const createClaim = async (claim: NewClaimRequest) => {
   const response = await http.post('/claims', claim);
   return response.data;
 };

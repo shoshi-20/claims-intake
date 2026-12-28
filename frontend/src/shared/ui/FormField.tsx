@@ -1,15 +1,10 @@
-import React from 'react';
+import type {ComponentProps} from 'react';
 
-interface FormFieldProps {
-  label: string;
-  type: string;
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
-  inputStyle?: React.CSSProperties;
-}
+type FormFieldProps = Omit<ComponentProps<'input'>, 'type'> & {label: string; type: string; error?: string};
 
-const FormField: React.FC<FormFieldProps> = ({label, type, value, onChange, inputStyle}) => {
+const FormField = ({label, type, error, ...field}: FormFieldProps) => {
   const fieldId = `${label.toLowerCase().replace(/\s+/g, '-')}-field`;
+  const shared = {id: fieldId, 'aria-invalid': Boolean(error), 'aria-describedby': error ? `${fieldId}-error` : undefined};
 
   return (
     <div className='form-field'>
@@ -17,10 +12,15 @@ const FormField: React.FC<FormFieldProps> = ({label, type, value, onChange, inpu
         {label}
       </label>
       {type === 'textarea' ? (
-        <textarea id={fieldId} className='form-textarea' value={value} onChange={onChange} style={inputStyle} />
+        <textarea className='form-textarea' {...(field as ComponentProps<'textarea'>)} {...shared} />
       ) : (
-        <input id={fieldId} className='form-input' type={type} value={value} onChange={onChange} style={inputStyle} />
+        <input className='form-input' type={type} {...field} {...shared} />
       )}
+      {error ? (
+        <p className='field-error' id={`${fieldId}-error`}>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 };
