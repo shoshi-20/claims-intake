@@ -17,7 +17,7 @@ Browser ──► Gateway :3000 ──┬─► user-service    /auth/*     (use
 | Part | What it does |
 |---|---|
 | `gateway` | The only backend address the browser uses. Verifies tokens, rate limits, applies CORS and security headers, routes to the services. Holds no data and makes no business decisions. See [docs/gateway-walkthrough.md](docs/gateway-walkthrough.md). |
-| `user-service` | Customer registration and login, staff login. The only service that signs tokens (RS256); publishes its public key as a JWKS. |
+| `user-service` | Customer registration and login, staff login, sessions (an `HttpOnly` cookie). The only service that signs tokens (RS256); publishes its public key as a JWKS. |
 | `claims-service` | Claims, ownership and roles, the status workflow, AI assessment (OpenAI) and document upload/download links (S3). Verifies every token itself. |
 | `frontend` | React + TypeScript app. Customers see their own claims; adjusters see all claims, filter them and change their status. |
 
@@ -35,6 +35,7 @@ Requirements: Docker Desktop, and Node.js 26 to generate the signing key.
    - `OPENAI_API_KEY`, and optionally `OPENAI_MODEL` (default `gpt-4o-mini`). Without a key, claims are still saved, just without AI assessment and hints.
    - `AWS_REGION`, `AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for document uploads.
    - Optional: `POSTGRES_USER`, `POSTGRES_DB`, `JWT_ISSUER` and `JWT_AUDIENCE`. They have defaults, and compose passes the same token settings to every service.
+   - Optional: `COOKIE_SECURE` (default `true`). Set it to `false` only if your browser refuses the session cookie over plain HTTP, as Safari does.
 2. **Start the system:**
    ```bash
    docker compose up --build -d
@@ -75,6 +76,10 @@ The tests never call OpenAI or AWS. claims-service runs against an in-memory Mon
 ## Known limitations
 
 - Plain HTTP. A real deployment puts TLS (HTTPS) in front of the gateway.
+- Signing out clears the cookie, but a copied token stays valid until it expires (1 day for customers, 4 hours for staff). The planned fix is a short access token with a refresh token stored in the database.
+- A browser holds one session: signing in as staff replaces a customer session in every tab.
+- With `COOKIE_SECURE` on, Safari cannot sign in over plain HTTP on localhost.
+- Calling the API by hand needs a cookie jar, and an `Origin: http://localhost:8080` header on anything but `GET`.
 - The presigned upload URL does not limit file size.
 - The services do not log the gateway's request id yet. Structured logging is planned for a later phase.
 - MongoDB runs without authentication inside compose; it is not reachable from outside the compose network.

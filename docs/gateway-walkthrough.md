@@ -7,13 +7,19 @@ The gateway (`gateway/`) is a small Express service and the only backend address
 Every request passes these steps in order. A step that answers stops the request there.
 
 1. **Request id.** The gateway keeps a well-formed `X-Request-Id` from the caller or creates a UUID. It sends the id to the service and returns it on the response. The services do not log it yet; structured logging that uses the id to follow a request across services is planned for a later phase.
-2. **Security headers and CORS.** `helmet` adds headers such as `X-Content-Type-Options: nosniff`. CORS allows only the frontend origin (`CORS_ORIGIN`). Preflight `OPTIONS` requests are answered here.
+2. **Security headers and CORS.** `helmet` adds headers such as `X-Content-Type-Options: nosniff`. CORS allows only the frontend origin (`CORS_ORIGIN`), with credentials. Preflight `OPTIONS` requests are answered here.
 3. **`GET /health`** is answered by the gateway itself.
 4. **Unknown paths get 404.** Only `/auth/*` (user-service) and `/claims/*` (claims-service) are routed. Anything else, including user-service's `/.well-known/jwks.json`, is 404.
-5. **Per-IP limits** on login and register (see below).
-6. **Token check.** Every request needs a valid token except `POST /auth/register`, `POST /auth/login` and `POST /auth/staff/login`. These are matched exactly, so any variation falls back to needing a token.
-7. **Per-user limits** on `/claims`.
-8. **Proxy.** The request is streamed to the service unchanged: path, query, headers (including `Authorization`) and body. The gateway never parses bodies. A service that is down gives `502 {"error": "Service unavailable"}`.
+5. **Session token.** The token is read from the `access_token` cookie. The caller's own `Authorization` and `Cookie` headers are deleted.
+6. **Origin check (CSRF).** Anything but `GET`, `HEAD` and `OPTIONS` needs an `Origin` equal to `CORS_ORIGIN`, otherwise `403`. It runs before the limits, so another site cannot use up a user's quota.
+7. **Per-IP limits** on login and register (see below).
+8. **Token check.** Every request needs a valid token except `POST /auth/register`, `POST /auth/login`, `POST /auth/staff/login` and `POST /auth/logout`. These are matched exactly, so any variation falls back to needing a token. A verified token is forwarded as `Authorization: Bearer`.
+9. **Per-user limits** on `/claims`.
+10. **Proxy.** The request is streamed to the service: path, query, body and the remaining headers. Services never see cookies. The gateway never parses bodies. A service that is down gives `502 {"error": "Service unavailable"}`.
+
+## Sessions
+
+`user-service` puts the token in an `HttpOnly`, `SameSite=Strict` cookie, so frontend code cannot read it. `GET /auth/me` tells the frontend who is signed in, and `POST /auth/logout` clears the cookie.
 
 ## Token verification
 
