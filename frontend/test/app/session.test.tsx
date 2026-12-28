@@ -111,7 +111,7 @@ describe('session', () => {
 
   it('refocusing after another user signed in shows the new user', async () => {
     let user = CUSTOMER;
-    const {sent} = renderApp('/claims', {'GET /auth/me': () => ({status: 200, data: user}), 'GET /claims': ok([])});
+    const {client} = renderApp('/claims', {'GET /auth/me': () => ({status: 200, data: user}), 'GET /claims': ok([])});
     await screen.findByText('alice@x.com');
 
     user = ADJUSTER;
@@ -120,6 +120,6 @@ describe('session', () => {
 
     expect(await screen.findByText('adj@x.com')).toBeTruthy();
     expect(screen.queryByText('alice@x.com')).toBeNull();
-    await waitFor(() => expect(sent('GET /claims')).toHaveLength(2));
+    await waitFor(() => expect(client.getQueryCache().findAll({queryKey: ['claims', CUSTOMER.id]})).toHaveLength(0));
   });
 });

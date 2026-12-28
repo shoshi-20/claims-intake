@@ -1,15 +1,12 @@
-import {useEffect, useState, type ChangeEvent, type ComponentProps} from 'react';
+import {useState, type ChangeEvent, type ComponentProps} from 'react';
 import FormField from '../../../shared/ui/FormField';
-import {ClaimStatus, ClaimType, type Claim, type DescriptionHints} from '../types';
+import {ClaimStatus, ClaimType, type Claim} from '../types';
 import {useNavigate} from 'react-router-dom';
 import FileInput from '../components/FileInput';
-import {checkDescriptionCompleteness, createClaim, getUploadUrl} from '../api';
+import {MIN_HINT_CHARACTERS, useCreateClaim, useDescriptionHints} from '../queries';
 import {useSession} from '../../auth/useSession';
 import DescriptionHintsPanel from '../components/DescriptionHints';
 import {getErrorMessage, isUnauthorizedError} from '../../../shared/api/http';
-
-const MIN_HINT_CHARACTERS = 50;
-const HINT_DEBOUNCE_MS = 800;
 
 const NewClaim = () => {
   const navigate = useNavigate();
@@ -28,45 +25,14 @@ const NewClaim = () => {
 
   const [claim, setClaim] = useState<Claim>(defaultClaim);
   const [document, setDocument] = useState<File | null>(null);
-  const [hints, setHints] = useState<DescriptionHints | null>(null);
-  const [isHintsLoading, setIsHintsLoading] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const createClaim = useCreateClaim();
 
-  useEffect(() => {
-    const description = claim.description?.trim() ?? '';
-    if (description.length < MIN_HINT_CHARACTERS) {
-      setHints(null);
-      setIsHintsLoading(false);
-      return;
-    }
-
-    let isCancelled = false;
-    const timeout = setTimeout(async () => {
-      try {
-        setIsHintsLoading(true);
-        const response = await checkDescriptionCompleteness(description, claim.claimType, claim.incidentDate.toISOString());
-        if (!isCancelled) {
-          setHints(response);
-        }
-      } catch (err) {
-        if (!isCancelled) {
-          setHints(null);
-        }
-
-        console.error('Failed to check description completeness', err);
-      } finally {
-        if (!isCancelled) {
-          setIsHintsLoading(false);
-        }
-      }
-    }, HINT_DEBOUNCE_MS);
-
-    return () => {
-      isCancelled = true;
-      clearTimeout(timeout);
-    };
-  }, [claim.description, claim.claimType, claim.incidentDate]);
+  const {hints, isLoading: isHintsLoading} = useDescriptionHints({
+    description: claim.description,
+    claimType: claim.claimType,
+    incidentDate: Number.isNaN(claim.incidentDate.getTime()) ? '' : claim.incidentDate.toISOString(),
+  });
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>, field: keyof Claim) => {
     if (field === 'documentKey' && e.target instanceof HTMLInputElement && e.target.files) {
@@ -83,18 +49,6 @@ const NewClaim = () => {
     navigate('/claims');
   };
 
-  const createNewClaim = async (newClaim: Claim) => {
-    const response = await createClaim(newClaim);
-    if (response?._id) {
-      navigate('/claims');
-      setClaim(defaultClaim);
-      setDocument(null);
-      setHints(null);
-    } else {
-      setError('The claim could not be saved. Please try again.');
-    }
-  };
-
   const handleSubmit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
     setError('');
@@ -104,38 +58,13 @@ const NewClaim = () => {
       return;
     }
 
-    setIsSubmitting(true);
     try {
-      if (!document) {
-        await createNewClaim(claim);
-        return;
-      }
-
-      const fileName = document.name;
-      const fileType = document.type;
-      const {uploadUrl, key} = await getUploadUrl(fileName, fileType);
-
-      if (!uploadUrl) throw new Error('Failed to get pre-signed URL');
-
-      const uploadToAWSResponse = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {'Content-Type': fileType},
-        body: document,
-      });
-
-      if (!uploadToAWSResponse.ok) {
-        throw new Error(`Failed to upload file to S3: ${uploadToAWSResponse.statusText}`);
-      }
-
-      const updatedClaim = {...claim, documentKey: key};
-      await createNewClaim(updatedClaim);
+      await createClaim.mutateAsync({claim, file: document});
+      navigate('/claims');
     } catch (err) {
       // An expired session is already handled: the app has gone to the login page.
       if (isUnauthorizedError(err)) return;
       setError(getErrorMessage(err, 'The claim could not be submitted. Please try again.'));
-      return;
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -186,8 +115,8 @@ const NewClaim = () => {
           <button type='button' className='btn btn-secondary' onClick={handleCancel}>
             Cancel
           </button>
-          <button type='submit' className='btn btn-primary' disabled={isSubmitting}>
-            {isSubmitting ? 'Submitting & analyzing...' : 'Submit claim'}
+          <button type='submit' className='btn btn-primary' disabled={createClaim.isPending}>
+            {createClaim.isPending ? 'Submitting & analyzing...' : 'Submit claim'}
           </button>
         </div>
       </form>

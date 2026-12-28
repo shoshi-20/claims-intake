@@ -6,15 +6,25 @@ export const SESSION_KEY = ['session'] as const;
 
 export const loginPathFor = (role: Role | null): string => (role === 'adjuster' ? '/staff/login' : '/login');
 
+const dropUserData = (client: QueryClient) => client.removeQueries({predicate: (query) => query.queryKey[0] !== SESSION_KEY[0]});
+
 // Replaces the user and drops everything cached for the previous one.
 export const setSession = async (client: QueryClient, user: User | null) => {
   await client.cancelQueries({queryKey: SESSION_KEY});
-  client.removeQueries({predicate: (query) => query.queryKey[0] !== SESSION_KEY[0]});
+  dropUserData(client);
   client.setQueryData(SESSION_KEY, user);
 };
 
+// Another tab may have signed in as someone else since the last check.
+const fetchSession = async ({client}: {client: QueryClient}) => {
+  const user = await getMe();
+  const previous = client.getQueryData<User | null>(SESSION_KEY);
+  if (previous && previous.id !== user?.id) dropUserData(client);
+  return user;
+};
+
 export const useSession = () =>
-  useQuery({queryKey: SESSION_KEY, queryFn: getMe, staleTime: Infinity, refetchOnWindowFocus: 'always'});
+  useQuery({queryKey: SESSION_KEY, queryFn: fetchSession, staleTime: Infinity, refetchOnWindowFocus: 'always'});
 
 export const useLogin = () => {
   const client = useQueryClient();

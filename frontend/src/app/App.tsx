@@ -3,7 +3,7 @@ import {Navigate, Route, Routes} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
 import '../App.css';
 import RequireRole from './RequireRole';
-import Claims from '../features/claims/pages/Claims';
+import ClaimsRoute from './ClaimsRoute';
 import NewClaim from '../features/claims/pages/NewClaim';
 import AuthenticationCard from '../features/auth/pages/AuthenticationCard';
 import {SESSION_KEY, setSession} from '../features/auth/useSession';
@@ -30,7 +30,7 @@ function App() {
         path='/claims'
         element={
           <RequireRole>
-            <Claims />
+            <ClaimsRoute />
           </RequireRole>
         }
       />
