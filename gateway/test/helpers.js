@@ -51,4 +51,5 @@ export const sign = ({sub, ...claims}, privateKey, {alg = 'RS256', expiresAt = '
   return (subject ? jwt.setSubject(sub) : jwt).sign(privateKey);
 };
 
-export const bearer = (token) => ({Authorization: `Bearer ${token}`});
+export const session = (token) => ({Cookie: `access_token=${token}`});
+export const fromApp = {Origin: ALLOWED_ORIGIN};

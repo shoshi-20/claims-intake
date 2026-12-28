@@ -3,7 +3,7 @@ import http from 'node:http';
 import request from 'supertest';
 import {calculateJwkThumbprint, createRemoteJWKSet, exportJWK, generateKeyPair, SignJWT} from 'jose';
 import {createApp} from '../src/app.js';
-import {ALLOWED_ORIGIN, AUDIENCE, deadUrl, ISSUER, sign, startStub} from './helpers.js';
+import {ALLOWED_ORIGIN, AUDIENCE, deadUrl, ISSUER, sign, startStub, fromApp, session} from './helpers.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -70,7 +70,7 @@ describe('gateway', () => {
 
       for (const [label, bad] of Object.entries(cases)) {
         const req = request(app).get('/claims');
-        const res = await (bad ? req.set('Authorization', `Bearer ${bad}`) : req);
+        const res = await (bad ? req.set(session(bad)) : req);
 
         expect(res.status, label).toBe(401);
         expect(res.body.error, label).toEqual(expect.any(String));
@@ -85,7 +85,7 @@ describe('gateway', () => {
         },
       });
 
-      const res = await request(failing).get('/claims').set('Authorization', `Bearer ${token}`);
+      const res = await request(failing).get('/claims').set(session(token));
 
       expect(res.status).toBe(503);
       expect(res.body).toEqual({error: 'Authentication service unavailable'});
@@ -95,7 +95,7 @@ describe('gateway', () => {
     it('returns 503, not 401, when the real JWKS endpoint cannot be reached', async () => {
       const unreachable = buildApp({getKey: createRemoteJWKSet(new URL(`${await deadUrl()}/.well-known/jwks.json`))});
 
-      const res = await request(unreachable).get('/claims').set('Authorization', `Bearer ${token}`);
+      const res = await request(unreachable).get('/claims').set(session(token));
 
       expect(res.status).toBe(503);
     });
@@ -117,7 +117,7 @@ describe('gateway', () => {
         .setExpirationTime('1h')
         .sign(keys.privateKey);
 
-      const res = await request(viaJwks).get('/claims').set('Authorization', `Bearer ${withKid}`);
+      const res = await request(viaJwks).get('/claims').set(session(withKid));
       jwks.closeAllConnections();
       await new Promise((resolve) => jwks.close(resolve));
 
@@ -133,8 +133,8 @@ describe('gateway', () => {
   });
 
   describe('routing', () => {
-    it('proxies a valid token to claims-service with the same Authorization header and an X-Request-Id', async () => {
-      const res = await request(app).get('/claims?status=In%20review&limit=5').set('Authorization', `Bearer ${token}`);
+    it('forwards the cookie token as a Bearer header, drops the Cookie header and adds an X-Request-Id', async () => {
+      const res = await request(app).get('/claims?status=In%20review&limit=5').set(session(token));
 
       expect(res.status).toBe(200);
       expect(res.body.service).toBe('claims-service');
@@ -143,6 +143,7 @@ describe('gateway', () => {
       expect(call.method).toBe('GET');
       expect(call.url).toBe('/claims?status=In%20review&limit=5');
       expect(call.headers.authorization).toBe(`Bearer ${token}`);
+      expect(call.headers.cookie).toBeUndefined();
       expect(call.headers['x-request-id']).toMatch(UUID);
       expect(res.headers['x-request-id']).toBe(call.headers['x-request-id']);
       expect(users.calls).toHaveLength(0);
@@ -157,18 +158,18 @@ describe('gateway', () => {
     });
 
     it('passes the upstream status code and error body through', async () => {
-      const res = await request(app).get('/claims/missing').set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get('/claims/missing').set(session(token));
 
       expect(res.status).toBe(404);
       expect(res.body).toEqual({error: 'Claim not found'});
     });
 
-    it.each(['/auth/register', '/auth/login', '/auth/staff/login'])(
+    it.each(['/auth/register', '/auth/login', '/auth/staff/login', '/auth/logout'])(
       'proxies the public route POST %s without a token and delivers the JSON body intact',
       async (path) => {
         const body = JSON.stringify({email: 'דנה@x.com', password: 'p@ss "quoted" \\ word', role: 'adjuster'});
 
-        const res = await request(app).post(path).set('Content-Type', 'application/json').send(body);
+        const res = await request(app).post(path).set(fromApp).set('Content-Type', 'application/json').send(body);
 
         expect(res.status).toBe(200);
         expect(users.calls).toHaveLength(1);
@@ -183,11 +184,11 @@ describe('gateway', () => {
     it('returns 401 for a non-public /auth path without a token and 404 for /.well-known/jwks.json', async () => {
       for (const [method, path] of [
         ['get', '/auth/login'],
-        ['post', '/auth/logout'],
+        ['post', '/auth/me'],
         ['post', '/auth/login/'],
         ['post', '/auth'],
       ]) {
-        const res = await request(app)[method](path);
+        const res = await request(app)[method](path).set(fromApp);
         expect(res.status, `${method} ${path}`).toBe(401);
       }
 
@@ -195,7 +196,7 @@ describe('gateway', () => {
       // user-service (whose router would treat it as /auth/login).
       for (const path of ['/.well-known/jwks.json', '/unknown', '/claimsx', '/authx/login', '/AUTH/LOGIN']) {
         const anonymous = await request(app).get(path);
-        const signedIn = await request(app).get(path).set('Authorization', `Bearer ${token}`);
+        const signedIn = await request(app).get(path).set(session(token));
         expect(anonymous.status, path).toBe(404);
         expect(signedIn.status, path).toBe(404);
         expect(anonymous.body).toEqual({error: 'Not found'});
@@ -207,13 +208,65 @@ describe('gateway', () => {
     it('returns 502 when the upstream is down', async () => {
       const down = buildApp({claimsServiceUrl: await deadUrl(), userServiceUrl: await deadUrl()});
 
-      const claimsDown = await request(down).get('/claims').set('Authorization', `Bearer ${token}`);
+      const claimsDown = await request(down).get('/claims').set(session(token));
       expect(claimsDown.status).toBe(502);
       expect(claimsDown.body).toEqual({error: 'Service unavailable'});
 
-      const usersDown = await request(down).post('/auth/login').send({email: 'a@x.com', password: 'x'});
+      const usersDown = await request(down).post('/auth/login').set(fromApp).send({email: 'a@x.com', password: 'x'});
       expect(usersDown.status).toBe(502);
       expect(usersDown.body).toEqual({error: 'Service unavailable'});
+    });
+  });
+
+  describe('session cookie and origin', () => {
+    it('returns 401 for a token sent only in an Authorization header', async () => {
+      const res = await request(app).get('/claims').set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(401);
+      expect(upstreamCalls()).toBe(0);
+    });
+
+    it('a client Authorization header never reaches a service, also on public routes', async () => {
+      await request(app).post('/auth/login').set(fromApp).set('Authorization', 'Bearer forged').set(session('stale')).send({});
+
+      expect(users.calls[0].headers.authorization).toBeUndefined();
+      expect(users.calls[0].headers.cookie).toBeUndefined();
+    });
+
+    it.each([
+      ['post', '/auth/login'],
+      ['post', '/auth/register'],
+      ['post', '/auth/logout'],
+      ['post', '/claims'],
+      ['patch', '/claims/c1/status'],
+    ])('returns 403 for %s %s with a missing or foreign Origin', async (method, path) => {
+      for (const origin of [undefined, 'https://evil.example', 'null', `${ALLOWED_ORIGIN}.evil.example`]) {
+        const req = request(app)[method](path).set(session(token));
+        const res = await (origin ? req.set('Origin', origin) : req);
+
+        expect(res.status, String(origin)).toBe(403);
+        expect(res.body).toEqual({error: 'Request origin not allowed'});
+      }
+      expect(upstreamCalls()).toBe(0);
+    });
+
+    it('does not require an Origin for GET', async () => {
+      expect((await request(app).get('/claims').set(session(token))).status).toBe(200);
+    });
+
+    it('allows credentials for the frontend origin', async () => {
+      const res = await request(app).get('/claims').set(session(token)).set(fromApp);
+
+      expect(res.headers['access-control-allow-credentials']).toBe('true');
+    });
+
+    it('passes Set-Cookie from user-service to the client', async () => {
+      const cookie = 'access_token=abc; Path=/; HttpOnly';
+      const setting = await startStub('user-service', {headers: {'Set-Cookie': cookie}});
+      const res = await request(buildApp({userServiceUrl: setting.url})).post('/auth/login').set(fromApp).send({});
+      await setting.close();
+
+      expect(res.headers['set-cookie']).toEqual([cookie]);
     });
   });
 
@@ -226,7 +279,7 @@ describe('gateway', () => {
       const other = await request(app).get('/health').set('Origin', 'https://evil.example');
       expect(other.headers['access-control-allow-origin']).toBeUndefined();
 
-      const proxied = await request(app).get('/claims').set('Authorization', `Bearer ${token}`).set('Origin', ALLOWED_ORIGIN);
+      const proxied = await request(app).get('/claims').set(session(token)).set('Origin', ALLOWED_ORIGIN);
       expect(proxied.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
       expect(proxied.headers['x-content-type-options']).toBe('nosniff');
     });
@@ -234,17 +287,17 @@ describe('gateway', () => {
     it('ignores CORS headers sent by a service, so only the gateway decides', async () => {
       // What a service using cors() with its defaults sends on every response.
       const permissive = await startStub('claims-service', {
-        headers: {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Credentials': 'true'},
+        headers: {'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Secret'},
       });
       const gateway = buildApp({claimsServiceUrl: permissive.url});
 
-      const fromOther = await request(gateway).get('/claims').set('Authorization', `Bearer ${token}`).set('Origin', 'https://evil.example');
-      const fromFrontend = await request(gateway).get('/claims').set('Authorization', `Bearer ${token}`).set('Origin', ALLOWED_ORIGIN);
+      const fromOther = await request(gateway).get('/claims').set(session(token)).set('Origin', 'https://evil.example');
+      const fromFrontend = await request(gateway).get('/claims').set(session(token)).set('Origin', ALLOWED_ORIGIN);
       await permissive.close();
 
       expect(fromOther.status).toBe(200);
       expect(fromOther.headers['access-control-allow-origin']).toBeUndefined();
-      expect(fromOther.headers['access-control-allow-credentials']).toBeUndefined();
+      expect(fromOther.headers['access-control-expose-headers']).toBeUndefined();
       expect(fromFrontend.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
     });
 
@@ -253,11 +306,11 @@ describe('gateway', () => {
         .options('/claims')
         .set('Origin', ALLOWED_ORIGIN)
         .set('Access-Control-Request-Method', 'POST')
-        .set('Access-Control-Request-Headers', 'authorization,content-type');
+        .set('Access-Control-Request-Headers', 'content-type');
 
       expect(res.status).toBe(204);
       expect(res.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
-      expect(res.headers['access-control-allow-headers']).toContain('authorization');
+      expect(res.headers['access-control-allow-headers']).toContain('content-type');
       expect(upstreamCalls()).toBe(0);
     });
   });

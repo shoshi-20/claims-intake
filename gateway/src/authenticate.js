@@ -17,12 +17,12 @@ export const createAuthenticate = ({getKey, issuer, audience}) => {
   if (!audience) throw new Error('JWT audience is required');
 
   return async (req, res, next) => {
-    const header = req.headers.authorization;
-    if (!header?.startsWith('Bearer ')) return res.status(401).json({error: 'No token'});
+    const token = req.sessionToken;
+    if (!token) return res.status(401).json({error: 'No token'});
 
     let payload;
     try {
-      ({payload} = await jwtVerify(header.slice('Bearer '.length).trim(), getKey, {
+      ({payload} = await jwtVerify(token, getKey, {
         algorithms: ['RS256'],
         issuer,
         audience,
@@ -41,6 +41,7 @@ export const createAuthenticate = ({getKey, issuer, audience}) => {
 
     // Used only to key the per-user rate limits. The gateway makes no role decisions.
     req.user = {id: payload.sub, role: payload.role};
+    req.headers.authorization = `Bearer ${token}`;
     next();
   };
 };

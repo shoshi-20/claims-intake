@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import {createProxyMiddleware} from 'http-proxy-middleware';
 import {createAuthenticate} from './authenticate.js';
@@ -8,7 +9,8 @@ import {buildLimiters} from './rateLimits.js';
 
 // The only requests that need no token. Matched exactly on method and path, so anything unusual
 // (a trailing slash, another method) falls back to requiring a token.
-const PUBLIC_ROUTES = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/staff/login']);
+const PUBLIC_ROUTES = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/staff/login', 'POST /auth/logout']);
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // A caller may send its own X-Request-Id to trace a request end to end; anything odd is replaced.
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -28,8 +30,8 @@ const requestId = (req, res, next) => {
   next();
 };
 
-// Streams the request to the service untouched: path, query, headers (including Authorization)
-// and body. The gateway never parses bodies, so what the client sent is what the service gets.
+// Streams the request to the service: path, query, headers and body are forwarded as received,
+// after takeSessionToken has run. The gateway never parses bodies, so what the client sent is what the service gets.
 const proxyTo = (target, isRoutedHere) =>
   createProxyMiddleware({
     target,
@@ -52,8 +54,16 @@ const proxyTo = (target, isRoutedHere) =>
     },
   });
 
+// The token travels only in the cookie; services get it as a Bearer header set after verification.
+const takeSessionToken = (req, _res, next) => {
+  req.sessionToken = req.cookies.access_token;
+  delete req.headers.authorization;
+  delete req.headers.cookie;
+  next();
+};
+
 // The request passes through, in order: request id → security headers → CORS → health check →
-// 404 for unknown paths → per-IP limits on login/register → token check (except public routes)
+// 404 for unknown paths → session token → Origin check → per-IP limits on login/register → token check (except public routes)
 // → per-user limits on /claims → proxy to the owning service.
 // The gateway checks who the caller is; what they may do is decided by each service.
 export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServiceUrl, corsOrigin, limiters = buildLimiters()}) => {
@@ -70,7 +80,7 @@ export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServi
   app.use(requestId);
   app.use(helmet());
   // An array, not a string: the allow-origin header is sent only when the origin matches.
-  app.use(cors({origin: [corsOrigin]}));
+  app.use(cors({origin: [corsOrigin], credentials: true}));
   app.get('/health', (_req, res) => res.json({status: 'ok'}));
 
   // Only the two services are reachable. Anything else, including user-service's JWKS endpoint,
@@ -78,6 +88,15 @@ export const createApp = ({getKey, issuer, audience, userServiceUrl, claimsServi
   app.use((req, res, next) => {
     if (isAuthPath(req.path) || isClaimsPath(req.path)) return next();
     res.status(404).json({error: 'Not found'});
+  });
+
+  app.use(cookieParser());
+  app.use(takeSessionToken);
+
+  // CSRF: before the limiters, so another site cannot use up a user's quota.
+  app.use((req, res, next) => {
+    if (SAFE_METHODS.has(req.method) || req.get('Origin') === corsOrigin) return next();
+    res.status(403).json({error: 'Request origin not allowed'});
   });
 
   // Public routes have no user yet, so they are limited per IP. One limiter instance on both
