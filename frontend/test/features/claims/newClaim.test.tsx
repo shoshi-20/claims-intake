@@ -1,6 +1,6 @@
 import {fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, onTestFinished, vi} from 'vitest';
 import {ok, pageOf, renderApp, STATS} from '../../helpers/renderApp';
 
 const CUSTOMER = {id: 'u1', email: 'alice@x.com', role: 'claimant'};
@@ -17,6 +17,18 @@ const fill = async (description = 'Bumper cracked.') => {
 const submit = () => userEvent.click(screen.getByRole('button', {name: /Submit/}));
 
 describe('new claim form', () => {
+  it.each([
+    ['01:30 in winter', '2026-12-28T23:30:00Z', '2026-12-29'],
+    ['00:30 in summer', '2026-07-01T21:30:00Z', '2026-07-02'],
+    ['23:30 in winter', '2026-12-29T21:30:00Z', '2026-12-29'],
+  ])('the incident date starts as today in Israel at %s', async (_label, now, today) => {
+    vi.setSystemTime(now);
+    onTestFinished(() => void vi.useRealTimers());
+    renderApp('/claims/new', SIGNED_IN);
+
+    expect((await screen.findByLabelText<HTMLInputElement>('Incident Date')).value).toBe(today);
+  });
+
   it('empty fields show messages and send no request', async () => {
     const {sent} = renderApp('/claims/new', SIGNED_IN);
     await screen.findByLabelText('Claimant name');

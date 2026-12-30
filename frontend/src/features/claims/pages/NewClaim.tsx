@@ -10,7 +10,8 @@ import {MIN_HINT_CHARACTERS, useCreateClaim, useDescriptionHints} from '../queri
 import {claimSchema, type NewClaimValues} from '../schemas';
 import {ClaimType} from '../types';
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Swedish dates are written YYYY-MM-DD, as a date input needs.
+const todayInIsrael = () => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Jerusalem'}).format(new Date());
 
 const NewClaim = () => {
   const navigate = useNavigate();
@@ -19,7 +20,7 @@ const NewClaim = () => {
   const createClaim = useCreateClaim();
   const {register, handleSubmit, control, formState} = useForm<NewClaimValues>({
     resolver: zodResolver(claimSchema),
-    defaultValues: {claimantName: '', policyNumber: '', claimType: ClaimType.AUTO, incidentDate: today(), description: ''},
+    defaultValues: {claimantName: '', policyNumber: '', claimType: ClaimType.AUTO, incidentDate: todayInIsrael(), description: ''},
   });
   const [description, claimType, incidentDate] = useWatch({control, name: ['description', 'claimType', 'incidentDate']});
   const {hints, isLoading} = useDescriptionHints({description, claimType, incidentDate});
