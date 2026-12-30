@@ -72,7 +72,7 @@ const AllClaims = () => {
         {renderFilter('status-filter', 'Status', 'status', Object.values(ClaimStatus))}
         {renderFilter('risk-filter', 'AI risk', 'riskLevel', RISK_LEVELS)}
       </div>
-      <ClaimsTable claims={claims} renderAction={renderAction} />
+      <ClaimsTable claims={claims} showAssessment renderAction={renderAction} />
       <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
     </ClaimsLayout>
   );

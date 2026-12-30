@@ -2,6 +2,7 @@ import {ClaimModel} from '../models/Claim.js';
 import {ClaimStatus, Roles} from '../enums.js';
 import {assessClaim, checkDescriptionCompleteness} from '../services/ai.service.js';
 import {isLegalTransition} from '../services/claimStatus.js';
+import {claimViewFor} from '../services/claimView.js';
 import {createDownloadUrl, createUploadUrl} from '../services/storage.service.js';
 import {
   checkDescriptionSchema,
@@ -31,6 +32,11 @@ const getClaims = async (req, res) => {
   if (!parsed.success) return res.status(400).json({error: firstIssueMessage(parsed.error)});
 
   const {status, riskLevel, page, pageSize} = parsed.data;
+  // Filtering would reveal the risk level even though the response leaves it out.
+  if (riskLevel && req.user.role !== Roles.Adjuster) {
+    return res.status(403).json({error: 'Only adjusters can filter by riskLevel'});
+  }
+
   const filter = visibleTo(req.user);
   if (status) filter.status = status;
   if (riskLevel) filter['aiAssessment.riskLevel'] = riskLevel;
@@ -42,7 +48,7 @@ const getClaims = async (req, res) => {
       .limit(pageSize),
     ClaimModel.countDocuments(filter),
   ]);
-  res.json({items, total, page, pageSize});
+  res.json({items: items.map((claim) => claimViewFor(req.user, claim)), total, page, pageSize});
 };
 
 const getStats = async (req, res) => {
@@ -78,10 +84,7 @@ const createClaim = async (req, res) => {
   }
 
   await claim.save();
-  res.status(201).json({
-    ...claim.toObject(),
-    aiMessage: aiAssessmentResult.ok ? undefined : aiAssessmentResult.error.message,
-  });
+  res.status(201).json(claimViewFor(req.user, claim));
 };
 
 const checkDescription = async (req, res) => {
@@ -108,7 +111,7 @@ const checkDescription = async (req, res) => {
 const getClaimById = async (req, res) => {
   const claim = await findVisibleClaim(req.params.id, req.user);
   if (!claim) return res.status(404).json(CLAIM_NOT_FOUND);
-  res.json(claim);
+  res.json(claimViewFor(req.user, claim));
 };
 
 const updateStatus = async (req, res) => {

@@ -40,6 +40,17 @@ describe('claims pages', () => {
     expect(screen.queryByRole('columnheader', {name: 'Action'})).toBeNull();
   });
 
+  it.each([
+    ['a customer sees no AI risk column', CUSTOMER, 0],
+    ['an adjuster sees the AI risk column', ADJUSTER, 1],
+  ])('%s', async (_label, user, columns) => {
+    renderApp('/claims', {'GET /auth/me': ok(user), 'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': STATS});
+
+    await rowOf('POL-1');
+    expect(screen.queryAllByRole('columnheader', {name: 'AI Risk'})).toHaveLength(columns);
+    expect(screen.queryAllByText('Not analyzed')).toHaveLength(columns);
+  });
+
   it('AllClaims sends the chosen filters as query parameters', async () => {
     const {sent} = renderApp('/claims', {'GET /auth/me': ok(ADJUSTER), 'GET /claims': ok(pageOf([claim()])), 'GET /claims/stats': STATS});
 

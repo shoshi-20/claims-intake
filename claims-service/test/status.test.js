@@ -198,6 +198,6 @@ describe('PATCH /claims/:id/status', () => {
       });
 
     expect(res.status).toBe(201);
-    expect(res.body.statusHistory).toEqual([]);
+    expect((await ClaimModel.findById(res.body._id)).statusHistory).toHaveLength(0);
   });
 });

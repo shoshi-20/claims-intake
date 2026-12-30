@@ -124,7 +124,7 @@ frontend/
 ## 6. Pagination and stats (`claims-service`)
 
 **`GET /claims`**
-- Query: `status`, `riskLevel`, `page` (default 1, max 10000), `pageSize` (default 20, max 100). `limit` is removed.
+- Query: `status`, `riskLevel` (adjusters only), `page` (default 1, max 10000), `pageSize` (default 20, max 100). `limit` is removed.
 - Response: `{items, total, page, pageSize}`. `total` counts the claims that match the filters and that the caller may see.
 - Sorted by `createdAt`, then `_id`, newest first. A page past the end has empty `items`.
 - Both list indexes end in `{createdAt, _id}` to match the sort; the adjuster one has no `userId`.

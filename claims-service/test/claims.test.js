@@ -104,10 +104,10 @@ describe('POST /claims', () => {
     expect(res.status).toBe(201);
     expect(res.body.userId).toBe(ALICE.sub);
     expect(res.body.status).toBe('Pending');
-    expect(res.body.aiAssessment.riskLevel).toBe('Low');
 
     const stored = await ClaimModel.find();
     expect(stored).toHaveLength(1);
+    expect(stored[0].aiAssessment.riskLevel).toBe('Low');
     expect(stored[0].userId).toBe(ALICE.sub);
     expect(stored[0].status).toBe('Pending');
     expect(assessClaim).toHaveBeenCalledWith({
@@ -201,7 +201,7 @@ describe('POST /claims', () => {
     const res = await postClaim(tokens.alice, validClaim());
 
     expect(res.status).toBe(201);
-    expect(res.body.aiMessage).toBe('AI service is not configured.');
+    expect(JSON.stringify(res.body)).not.toContain('AI service');
     expect(await ClaimModel.countDocuments()).toBe(1);
   });
 });
@@ -379,5 +379,70 @@ describe('GET /claims/:id', () => {
     const res = await getClaim(tokens.unknownRole, claim._id.toString());
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('the AI assessment is for adjusters only', () => {
+  const CUSTOMER_FIELDS = [
+    '_id',
+    'claimType',
+    'claimantName',
+    'createdAt',
+    'description',
+    'documentKey',
+    'incidentDate',
+    'policyNumber',
+    'status',
+    'userId',
+  ];
+  const assessed = {
+    status: 'In review',
+    aiAssessment: {...AI_RESULT, riskLevel: 'High', suggestedAction: 'Flag for Investigation'},
+    statusHistory: [{from: 'Pending', to: 'In review', by: ADJUSTER.sub, at: new Date('2026-12-22')}],
+  };
+
+  it('a new claim is answered without its assessment', async () => {
+    const res = await postClaim(tokens.alice, validClaim());
+
+    expect(Object.keys(res.body).sort()).toEqual(CUSTOMER_FIELDS);
+  });
+
+  it('a claimant list has only the customer fields', async () => {
+    await seedClaim(assessed);
+
+    const res = await listClaims(tokens.alice);
+
+    expect(res.body.items).toHaveLength(1);
+    expect(Object.keys(res.body.items[0]).sort()).toEqual(CUSTOMER_FIELDS);
+  });
+
+  it('a claimant reading one claim gets only the customer fields', async () => {
+    const claim = await seedClaim(assessed);
+
+    const res = await getClaim(tokens.alice, claim._id.toString());
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(CUSTOMER_FIELDS);
+  });
+
+  it('a claimant cannot learn the risk level by filtering on it', async () => {
+    await seedClaim(assessed);
+
+    const res = await listClaims(tokens.alice, {riskLevel: 'High'});
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({error: 'Only adjusters can filter by riskLevel'});
+  });
+
+  it('an adjuster still gets the assessment and the history', async () => {
+    const claim = await seedClaim(assessed);
+
+    const [listed] = (await listClaims(tokens.adjuster)).body.items;
+    const single = (await getClaim(tokens.adjuster, claim._id.toString())).body;
+
+    for (const body of [listed, single]) {
+      expect(body.aiAssessment.riskLevel).toBe('High');
+      expect(body.statusHistory[0].by).toBe(ADJUSTER.sub);
+    }
   });
 });

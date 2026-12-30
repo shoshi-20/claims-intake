@@ -117,6 +117,7 @@ Two identity pools in the same service and database:
 | `POST /claims/upload-url`, `POST /claims/check-description` | yes | no (403) |
 | `GET /claims/:id/document-url` (new) | own claim only | any claim |
 
+- Claimants never receive the AI assessment or `statusHistory`: their responses hold a fixed list of customer fields, and filtering by `riskLevel` returns 403.
 - Legal transitions: `Pending → In review`, `In review → Approved`, `In review → Rejected`. Approved and Rejected are final. An illegal transition returns 409.
 - Each status change appends an entry to `statusHistory` on the claim (`from`, `to`, adjuster id, timestamp). It gives a basic audit trail and will feed phase 2 events.
 - `GET /claims/:id/document-url` returns a short-lived (5 minutes) presigned S3 GET URL so the owner and adjusters can open the uploaded document.
@@ -218,8 +219,8 @@ All new UI reuses the existing classes and CSS in `App.css` and `index.css` (`au
   - A status filter and an AI-risk filter (`form-select`) sit above the table for adjusters.
   - An **Action** column holds a dropdown that offers only the legal next statuses for that claim. Final claims show no action.
   - The `+ New claim` button is hidden for adjusters, and `/claims/new` redirects them to `/claims`.
-  - The existing AI risk badge and expandable assessment panel stay as they are.
-  - Customers keep their current view, titled "My Claims".
+  - The AI risk badge and expandable assessment panel are shown to adjusters only.
+  - Customers see their own claims, titled "My Claims", without the AI risk column.
 - The stat cards stay. "Approved today" is relabeled "Approved", because it counts all approved claims.
 
 ## 8. Done when

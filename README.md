@@ -1,6 +1,6 @@
 # Claims Intake
 
-A microservices reference project for insurance claims intake. Customers file claims with an optional document and get AI hints while they write. Adjusters review every claim, see an AI risk assessment and move claims through a fixed workflow. A hand-built API gateway sits in front of the services.
+A microservices reference project for insurance claims intake. Customers file claims with an optional document and get AI hints while they write. Adjusters review every claim, see an AI risk assessment that customers never receive, and move claims through a fixed workflow. A hand-built API gateway sits in front of the services.
 
 ## Architecture
 
