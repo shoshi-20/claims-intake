@@ -10,3 +10,13 @@ const NEXT_STATUSES = new Map<string, ClaimStatus[]>([
 ]);
 
 export const allowedNextStatuses = (status: string): string[] => [...(NEXT_STATUSES.get(status) ?? [])];
+
+export const isFinalStatus = (status: string): boolean => allowedNextStatuses(status).length === 0;
+
+const ACTION_LABELS = new Map<string, string>([
+  [ClaimStatus.IN_REVIEW, 'Start review'],
+  [ClaimStatus.APPROVED, 'Approve'],
+  [ClaimStatus.REJECTED, 'Reject'],
+]);
+
+export const statusActionLabel = (status: string): string => ACTION_LABELS.get(status) ?? status;

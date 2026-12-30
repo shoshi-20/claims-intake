@@ -7,6 +7,15 @@ import Providers from '../../src/app/providers';
 import {http} from '../../src/shared/api/http';
 import {createQueryClient} from '../../src/shared/api/queryClient';
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+  this.dispatchEvent(new Event('close'));
+};
+
 type Reply = {status: number; data?: unknown};
 export type Handler = (config: InternalAxiosRequestConfig) => Reply | Promise<Reply>;
 

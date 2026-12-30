@@ -217,7 +217,7 @@ All new UI reuses the existing classes and CSS in `App.css` and `index.css` (`au
 - The `Claims` page becomes role-aware:
   - Adjusters see the title "All Claims" and every claim, with the same columns as today.
   - A status filter and an AI-risk filter (`form-select`) sit above the table for adjusters.
-  - An **Action** column holds a dropdown that offers only the legal next statuses for that claim. Final claims show no action.
+  - An **Action** column holds a button for each legal next status of that claim. Approve and Reject ask for confirmation first, because they are final. Final claims show no action.
   - The `+ New claim` button is hidden for adjusters, and `/claims/new` redirects them to `/claims`.
   - The AI risk badge and expandable assessment panel are shown to adjusters only.
   - Customers see their own claims, titled "My Claims", without the AI risk column.

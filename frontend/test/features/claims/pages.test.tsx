@@ -72,10 +72,67 @@ describe('claims pages', () => {
       },
     });
 
-    await userEvent.selectOptions(within(await rowOf('POL-1')).getByRole('combobox'), 'In review');
+    await userEvent.click(await screen.findByRole('button', {name: 'Start review POL-1'}));
 
-    await waitFor(async () => expect(within(await rowOf('POL-1')).getByRole('option', {name: 'Approved'})).toBeTruthy());
+    expect(await screen.findByRole('button', {name: 'Approve POL-1'})).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Reject POL-1'})).toBeTruthy();
     expect(sent('GET /claims')).toHaveLength(2);
+  });
+
+  it.each([
+    ['Approve', 'Approved'],
+    ['Reject', 'Rejected'],
+  ])('%s is sent only after it is confirmed, and leaves no more actions', async (action, decision) => {
+    let status = 'In review';
+    const {sent} = renderApp('/claims', {
+      'GET /auth/me': ok(ADJUSTER),
+      'GET /claims': () => ({status: 200, data: pageOf([claim({status})])}),
+      'GET /claims/stats': STATS,
+      'PATCH /claims/c1/status': () => {
+        status = decision;
+        return {status: 200, data: claim({status})};
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: `${action} POL-1`}));
+    const dialog = await screen.findByRole('dialog');
+    expect(sent('PATCH /claims/c1/status')).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', {name: action}));
+
+    await waitFor(() => expect(screen.queryByRole('button', {name: `${action} POL-1`})).toBeNull());
+    expect(sent('PATCH /claims/c1/status').map(({data}) => JSON.parse(data))).toEqual([{status: decision}]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('cancelling a decision changes nothing', async () => {
+    const {sent} = renderApp('/claims', {
+      'GET /auth/me': ok(ADJUSTER),
+      'GET /claims': ok(pageOf([claim({status: 'In review'})])),
+      'GET /claims/stats': STATS,
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Approve POL-1'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Cancel'}));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Approve POL-1'})).toBeTruthy();
+    expect(sent('PATCH /claims/c1/status')).toHaveLength(0);
+  });
+
+  it('a double click sends one status change', async () => {
+    let finish = () => {};
+    const {sent} = renderApp('/claims', {
+      'GET /auth/me': ok(ADJUSTER),
+      'GET /claims': ok(pageOf([claim()])),
+      'GET /claims/stats': STATS,
+      'PATCH /claims/c1/status': () => new Promise((resolve) => (finish = () => resolve({status: 200, data: claim()}))),
+    });
+
+    await userEvent.dblClick(await screen.findByRole('button', {name: 'Start review POL-1'}));
+
+    expect(sent('PATCH /claims/c1/status')).toHaveLength(1);
+    finish();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Start review POL-1'}).disabled).toBe(false));
   });
 
   it('a 409 on status change shows the message and reloads the list', async () => {
@@ -85,7 +142,7 @@ describe('claims pages', () => {
       'PATCH /claims/c1/status': fail(409, 'The claim was changed by someone else'),
     });
 
-    await userEvent.selectOptions(within(await rowOf('POL-1')).getByRole('combobox'), 'In review');
+    await userEvent.click(await screen.findByRole('button', {name: 'Start review POL-1'}));
 
     expect((await screen.findByRole('alert')).textContent).toBe('The claim was changed by someone else');
     await waitFor(() => expect(sent('GET /claims')).toHaveLength(2));
@@ -221,7 +278,7 @@ describe('pagination and stats', () => {
     });
 
     await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
-    await userEvent.selectOptions(within(await rowOf('POL-21')).getByRole('combobox'), 'In review');
+    await userEvent.click(await screen.findByRole('button', {name: 'Start review POL-21'}));
 
     expect(await screen.findByText('Page 1 of 1')).toBeTruthy();
     expect(await screen.findByText('POL-20')).toBeTruthy();
