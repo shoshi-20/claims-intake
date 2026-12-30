@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import {useMutation, useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 import {getMe, login, logout, staffLogin} from './api';
 import type {Role, User} from './types';
@@ -26,16 +27,40 @@ const fetchSession = async ({client}: {client: QueryClient}) => {
 export const useSession = () =>
   useQuery({queryKey: SESSION_KEY, queryFn: fetchSession, staleTime: Infinity, refetchOnWindowFocus: 'always'});
 
+// All windows share one session cookie. Sender and listener use the same channel object,
+// so a window never hears its own messages.
+const sessionChannel = new BroadcastChannel('session');
+const tellOtherWindows = () => sessionChannel.postMessage(null);
+
+// Re-checks who is signed in when another window signs in or out.
+export const useSessionSync = () => {
+  const client = useQueryClient();
+  useEffect(() => {
+    const recheck = () => void client.invalidateQueries({queryKey: SESSION_KEY});
+    sessionChannel.addEventListener('message', recheck);
+    return () => sessionChannel.removeEventListener('message', recheck);
+  }, [client]);
+};
+
 export const useLogin = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({email, password, kind}: {email: string; password: string; kind: 'customer' | 'staff'}) =>
       (kind === 'staff' ? staffLogin : login)(email, password),
-    onSuccess: (user) => setSession(client, user),
+    onSuccess: (user) => {
+      tellOtherWindows();
+      return setSession(client, user);
+    },
   });
 };
 
 export const useLogout = () => {
   const client = useQueryClient();
-  return useMutation({mutationFn: logout, onSuccess: () => setSession(client, null)});
+  return useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      tellOtherWindows();
+      return setSession(client, null);
+    },
+  });
 };

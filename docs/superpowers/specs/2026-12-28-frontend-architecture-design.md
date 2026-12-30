@@ -77,7 +77,7 @@ A was chosen because it removes the first two problems instead of moving the tok
 - While it loads, protected routes show a loading state. If it fails for another reason, they show an error with a retry button, not the login page.
 - A 401 on any other request ends the session and goes to the login page for the user's previous role. A failed login shows its own error.
 - Sign-in and sign-out clear the query cache, so one user never sees another's data.
-- A browser holds one session. Signing in as staff replaces a customer session in all its tabs.
+- A browser holds one session. Signing in as staff replaces a customer session in all its tabs. Each sign-in and sign-out is announced on a `BroadcastChannel`, and the other windows re-check `/auth/me` at once, so nobody files a claim as the wrong user. Returning to a hidden tab re-checks too.
 
 ## 5. Frontend structure
 

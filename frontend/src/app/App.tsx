@@ -8,11 +8,12 @@ import NewClaim from '../features/claims/pages/NewClaim';
 import LoginPage from '../features/auth/pages/LoginPage';
 import RegisterPage from '../features/auth/pages/RegisterPage';
 import StaffLoginPage from '../features/auth/pages/StaffLoginPage';
-import {SESSION_KEY, setSession} from '../features/auth/useSession';
+import {SESSION_KEY, setSession, useSessionSync} from '../features/auth/useSession';
 import {registerUnauthorizedHandler} from '../shared/api/http';
 
 function App() {
   const client = useQueryClient();
+  useSessionSync();
 
   // RequireRole does the redirect once the user is gone.
   useEffect(() => {

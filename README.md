@@ -77,7 +77,7 @@ The tests never call OpenAI or AWS. claims-service runs against an in-memory Mon
 
 - Plain HTTP. A real deployment puts TLS (HTTPS) in front of the gateway.
 - Signing out clears the cookie, but a copied token stays valid until it expires (1 day for customers, 4 hours for staff). The planned fix is a short access token with a refresh token stored in the database.
-- A browser holds one session: signing in as staff replaces a customer session in every tab.
+- A browser holds one session: signing in as staff replaces a customer session in every tab. Open tabs switch to the new user right away.
 - With `COOKIE_SECURE` on, Safari cannot sign in over plain HTTP on localhost.
 - Calling the API by hand needs a cookie jar, and an `Origin: http://localhost:8080` header on anything but `GET`.
 - The presigned upload URL does not limit file size.

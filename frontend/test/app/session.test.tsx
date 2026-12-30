@@ -1,10 +1,11 @@
 import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {focusManager} from '@tanstack/react-query';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 import {fail, ok, pageOf, renderApp, STATS} from '../helpers/renderApp';
 
 const CUSTOMER = {id: 'u1', email: 'alice@x.com', role: 'claimant'};
+const BOB = {id: 'u2', email: 'bob@x.com', role: 'claimant'};
 const ADJUSTER = {id: 'emp-1', email: 'adj@x.com', role: 'adjuster'};
 
 const path = () => screen.getByTestId('path').textContent;
@@ -134,5 +135,58 @@ describe('session', () => {
     expect(await screen.findByText('adj@x.com')).toBeTruthy();
     expect(screen.queryByText('alice@x.com')).toBeNull();
     await waitFor(() => expect(client.getQueryCache().findAll({queryKey: ['claims', CUSTOMER.id]})).toHaveLength(0));
+  });
+});
+
+describe('two windows', () => {
+  const otherWindow = () => {
+    const channel = new BroadcastChannel('session');
+    onTestFinished(() => channel.close());
+    return channel;
+  };
+
+  it('a claim being written is dropped when another window signs in as someone else', async () => {
+    let user = CUSTOMER;
+    const {client} = renderApp('/claims/new', {'GET /auth/me': () => ({status: 200, data: user})});
+    await userEvent.type(await screen.findByLabelText('Claimant name'), 'Alice Levi');
+
+    user = BOB;
+    otherWindow().postMessage(null);
+
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Claimant name').value).toBe(''));
+    expect(client.getQueryData(['session'])).toEqual(BOB);
+  });
+
+  it('signing out in another window signs this one out', async () => {
+    let isSignedIn = true;
+    renderApp('/claims', {...signedIn(CUSTOMER), 'GET /auth/me': () => (isSignedIn ? {status: 200, data: CUSTOMER} : {status: 401})});
+    await screen.findByText('alice@x.com');
+
+    isSignedIn = false;
+    otherWindow().postMessage(null);
+
+    await atPath('/login');
+  });
+
+  it('signing in and signing out are each announced once', async () => {
+    const heard = vi.fn();
+    otherWindow().onmessage = heard;
+    renderApp('/login', {...signedIn(CUSTOMER), 'POST /auth/login': ok(CUSTOMER), 'POST /auth/logout': () => ({status: 204})});
+
+    await fillAndSubmit('correct-horse');
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Sign out'}));
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+  });
+
+  it('a window does not re-check the session for its own sign-in', async () => {
+    const {sent} = renderApp('/login', {...signedIn(CUSTOMER), 'POST /auth/login': ok(CUSTOMER)});
+
+    await fillAndSubmit('correct-horse');
+
+    await screen.findByText('alice@x.com');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent('GET /auth/me')).toHaveLength(0);
   });
 });
