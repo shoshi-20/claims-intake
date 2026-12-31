@@ -545,3 +545,77 @@
     align-items: flex-start;
   }
 }
+
+.form-error {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: 0.93rem;
+}
+
+.claims-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pagination .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.field-error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: 0.875rem;
+}
+
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.status-actions .btn {
+  padding: 0.35rem 0.75rem;
+  white-space: nowrap;
+}
+
+.status-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.confirm-dialog {
+  margin: auto;
+  max-width: 26rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(17, 42, 68, 0.45);
+}
+
+.confirm-dialog p {
+  margin: var(--space-sm) 0 var(--space-lg);
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}

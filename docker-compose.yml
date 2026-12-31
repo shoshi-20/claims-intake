@@ -1,0 +1,123 @@
+# The whole system: two databases, two services, the gateway and the frontend.
+# Values come from the .env file next to this one. Only the gateway (3000) and the frontend (8080)
+# publish ports; everything else is reachable only inside the compose network.
+
+# Token settings shared by the service that signs tokens and the two that verify them.
+# Defined once, so the three can never disagree.
+x-token-settings: &token-settings
+  JWT_ISSUER: ${JWT_ISSUER:-claims-intake}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-claims-intake-api}
+
+# How Docker checks a Node service: its /health endpoint must answer 200.
+# (The slim image has no curl, so Node's own fetch does the request.)
+x-node-healthcheck: &node-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 10s
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-claims}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-claims_users}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Creates the customers and employees tables the first time the volume is empty.
+      - ./user-service/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  user-service:
+    build: ./user-service
+    environment:
+      <<: *token-settings
+      PORT: 3001
+      DATABASE_URL: postgres://${POSTGRES_USER:-claims}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-claims_users}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY in .env (node scripts/generate-keys.mjs)}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *node-healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  claims-service:
+    build: ./claims-service
+    environment:
+      <<: *token-settings
+      PORT: 3002
+      MONGO_URI: mongodb://mongo:27017/claims
+      JWKS_URL: http://user-service:3001/.well-known/jwks.json
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *node-healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3002/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  gateway:
+    build: ./gateway
+    environment:
+      <<: *token-settings
+      PORT: 3000
+      USER_SERVICE_URL: http://user-service:3001
+      CLAIMS_SERVICE_URL: http://claims-service:3002
+      JWKS_URL: http://user-service:3001/.well-known/jwks.json
+      CORS_ORIGIN: http://localhost:8080
+    ports:
+      - '3000:3000'
+    depends_on:
+      user-service:
+        condition: service_healthy
+      claims-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *node-healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # The address the browser uses to reach the gateway, built into the app.
+        VITE_API_URL: http://localhost:3000
+    ports:
+      - '8080:80'
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost/']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  postgres-data:
+  mongo-data:
